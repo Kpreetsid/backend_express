@@ -7,6 +7,8 @@ import morgan from 'morgan';
 import mongoose from 'mongoose';
 import { UserLogProducer } from '../_cache/streams/userLogProducer';
 
+import { logOrigin, logRoute } from './log-url';
+
 class AppLogger {
   private logDir: string;
   private accessLogStream!: fs.WriteStream;
@@ -22,7 +24,7 @@ class AppLogger {
     }
     this.registerMorganTokens();
     this.refreshFileLogger();
-    const consoleFormat = ':date_ist | :status | :userId | :userName | :action | :method | :response-time ms | :url';
+    const consoleFormat = ':date_ist | :status | :userId | :userName | :action | :method | :response-time ms | :safeRoute';
     this.consoleLogger = morgan(consoleFormat);
   }
 
@@ -50,7 +52,7 @@ class AppLogger {
     }
     const logFilePath = path.join(this.logDir, fileName);
     this.accessLogStream = fs.createWriteStream(logFilePath, { flags: 'a' });
-    const fileFormat = ':date_ist | :userId | :userName | :action | :method | :url | :module | :status | :res[content-length] | :response-time ms | IP: :remote-addr | Device: :device';
+    const fileFormat = ':date_ist | :userId | :userName | :action | :method | :safeRoute | :module | :status | :res[content-length] | :response-time ms | IP: :remote-addr | Device: :device';
     this.fileLogger = morgan(fileFormat, { stream: this.accessLogStream });
   }
 
@@ -76,8 +78,8 @@ class AppLogger {
         const userId = rawUserId && mongoose.isValidObjectId(rawUserId) ? rawUserId : null;
         const accountID = rawAccountId && mongoose.isValidObjectId(rawAccountId) ? rawAccountId : null;
 
-        const pageUrlHeader: string = (headers['page_url'] as string) || '';
-        const origin: string = (headers['origin'] as string) || '';
+        const pageOrigin = logOrigin(headers['page_url']);
+        const origin = logOrigin(headers['origin']);
         const ua: string = headers['user-agent'] || '';
         const systemInfo = {
           platform: headers['sec-ch-ua-platform']?.replace(/"/g, '') || 'Unknown',
@@ -98,7 +100,7 @@ class AppLogger {
         merge(req, { device: omit(deviceInfo, 'userAgent') });
         const networkInfo = {
           origin: origin || 'unknown',
-          referer: headers['referer'] || '',
+          referer: logOrigin(headers['referer']),
           host: headers['host'] || '',
           connection: headers['connection'] || '',
           contentLength: Number(headers['content-length']) || 0,
@@ -114,8 +116,8 @@ class AppLogger {
           dnt: headers['dnt'] === '1',
           secCHUA: this.parseSecCHUA(headers['sec-ch-ua'])
         };
-        const moduleBackend = this.extractModule(req.originalUrl || req.url);
-        const moduleName = this.extractModule(pageUrlHeader);
+        const moduleBackend = this.extractModule(logRoute(req));
+        const moduleName = moduleBackend;
         const description = `${userName} performed ${req.method} on ${moduleBackend} from ${origin || 'unknown-origin'} at ${new Date().toISOString()}`;
         const port = Number(req.socket?.localPort) || Number(process.env.PORT) || 80;
 
@@ -123,7 +125,7 @@ class AppLogger {
           userId,
           userName,
           account_id: accountID,
-          pageUrl: `${origin}${pageUrlHeader}` || '',
+          pageUrl: pageOrigin || origin,
           moduleName: moduleName || 'general',
           systemInfo,
           browserInfo,
@@ -134,7 +136,7 @@ class AppLogger {
           description: description || 'HTTP Request',
           method: req.method || 'GET',
           statusCode: res.statusCode || 200,
-          requestUrl: req.originalUrl || req.url || '/',
+          requestUrl: logRoute(req),
           host: req.hostname || 'localhost',
           hostName: headers.host || req.hostname || 'localhost',
           protocol: req.protocol || 'http',
@@ -143,9 +145,7 @@ class AppLogger {
           userAgent: ua || 'unknown',
           additionalData: {
             correlationId: res.locals?.correlationId,
-            params: this.redactSensitiveData(req.params || {}),
             body: this.redactSensitiveData(req.body || {}),
-            query: this.redactSensitiveData(req.query || {}),
             durationMs: Date.now() - startTime
           }
         });
@@ -225,11 +225,12 @@ class AppLogger {
   }
 
   private registerMorganTokens(): void {
+    morgan.token('safeRoute', (req: Request) => logRoute(req));
     morgan.token('device', (req: Request) => (req.headers['user-agent'] as string) || 'unknown');
     morgan.token('userName', (req: any) => req.user?.username || 'Anonymous');
     morgan.token('userId', (req: any) => req.user?._id?.toString() || req.user?.id?.toString() || 'Anonymous');
     morgan.token('action', (req: Request) => this.mapAction(req.method));
-    morgan.token('module', (req: Request) => this.extractModule((req as any).originalUrl || req.url));
+    morgan.token('module', (req: Request) => this.extractModule(logRoute(req)));
     morgan.token('date_ist', () => {
       const now = new Date();
       const istOffset = 5.5 * 60 * 60 * 1000;

@@ -46,12 +46,12 @@ class RolesService {
     }
   }
 
-  async updateById(id: any, body: any, user_id: any): Promise<any> {
-    return await RoleMenuModel.findByIdAndUpdate(id, { ...body, updatedBy: user_id }, { returnDocument: 'after' });
+  async updateById(id: any, body: any, user_id: any, account_id: any): Promise<any> {
+    return await RoleMenuModel.findOneAndUpdate({ _id: id, account_id }, { ...body, updatedBy: user_id }, { returnDocument: 'after' });
   }
 
-  async removeById(id: any, user_id: any): Promise<any> {
-    return await RoleMenuModel.findByIdAndUpdate(id, { updatedBy: user_id, visible: false }, { returnDocument: 'after' });
+  async removeById(id: any, user_id: any, account_id: any): Promise<any> {
+    return await RoleMenuModel.findOneAndUpdate({ _id: id, account_id }, { updatedBy: user_id, visible: false }, { returnDocument: 'after' });
   }
 }
 

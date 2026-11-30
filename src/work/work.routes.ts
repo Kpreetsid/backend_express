@@ -4,27 +4,19 @@ import requestRoutes from './request/request.routes';
 import instructionsRoutes from './instruction/instruction.routes';
 import procedureRoutes from './procedure/procedure.routes';
 import orderTemplateRoutes from './orderTemplate/orderTemplate.routes';
-// import { hasAnyAccountFeature } from '../middlewares/permission';
-const router = express.Router();
-
-// const withAccountFeature = (
-//   menuKey: string,
-//   registerRoutes: (router: express.Router) => void
-// ): express.Router => {
-//   const featureRouter = express.Router();
-//   featureRouter.use(hasAccountFeature(menuKey));
-//   registerRoutes(featureRouter);
-//   return featureRouter;
-// };
+import { hasAccountFeature, hasAnyAccountFeature } from '../middlewares/permission';
 
 export default (): express.Router => {
+  const router = express.Router();
+  router.use('/orders', hasAccountFeature('work_order'));
   orderRoutes(router);
+  router.use('/order-templates', hasAccountFeature('work_order_templates'));
   orderTemplateRoutes(router);
+  router.use('/requests', hasAccountFeature('work_request'));
   requestRoutes(router);
-  const instructionRouter = express.Router();
-  // instructionRouter.use(hasAnyAccountFeature(['asset', 'location', 'work_order']));
-  instructionsRoutes(instructionRouter);
-  router.use(instructionRouter);
+  router.use('/instructions', hasAnyAccountFeature(['asset', 'location', 'work_order']));
+  instructionsRoutes(router);
+  router.use('/procedures', hasAccountFeature('procedures'));
   procedureRoutes(router);
   return router;
-}
+};

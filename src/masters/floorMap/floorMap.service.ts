@@ -57,7 +57,14 @@ class FloorMapService {
     return [...childIds, ...grandChildIds];
   }
 
+  private async assertLocationOwner(locationId: unknown, accountId: any) {
+    if (!accountId || !locationId || !await LocationModel.exists({ _id: locationId, account_id: accountId, visible: true })) {
+      throw Object.assign(new Error('Location not found'), { status: 404 });
+    }
+  }
+
   async insertFloorMapCoordinates(body: any, account_id: any, user_id: any): Promise<any> {
+    await this.assertLocationOwner(body.locationId, account_id);
     const endpointLocation = new EndpointLocationModel({
       coordinate: body.coordinate,
       locationId: body.locationId,
@@ -72,9 +79,9 @@ class FloorMapService {
     return await endpointLocation.save();
   }
 
-  async updateById(id: any, body: any, user_id: any, account_id?: any): Promise<any> {
-    const filter: any = { _id: id };
-    if (account_id) filter.account_id = account_id;
+  async updateById(id: any, body: any, user_id: any, account_id: any): Promise<any> {
+    const filter = { _id: id, account_id };
+    await this.assertLocationOwner(body.locationId, account_id);
     return await EndpointLocationModel.findOneAndUpdate(filter, { coordinate: body.coordinate, locationId: body.locationId, data_type: body.data_type, updatedBy: user_id }, { returnDocument: 'after' });
   }
 

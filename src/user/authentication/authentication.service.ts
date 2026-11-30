@@ -114,6 +114,7 @@ export const userAuthentication = async (req: Request, res: Response, next: Next
     const isCookieAuth = userAccount[0].cookie_status === 'enabled';
     if (isCookieAuth) {
       setAccessCookies(res, {
+        refreshCredential: refreshSession.rawToken,
         token,
         tokenId: String(token_id),
         userId: String(user._id),
@@ -213,6 +214,12 @@ export const userAuthenticationToken = async (req: Request, res: Response, next:
     await persistAccessSession(token, token_id, user, accessTtlSeconds, expiresAt);
     const refreshSession = await refreshTokenService.issueForUser(req, res, user, token_id, new Date(sessionStartedAt));
     const isCookieAuth = userAccount[0].cookie_status === 'enabled';
+    if (isCookieAuth) {
+      setAccessCookies(res, {
+        token, tokenId: String(token_id), userId: String(user._id), accountId: String(user.account_id),
+        ttlSeconds: accessTtlSeconds, refreshCredential: refreshSession.rawToken
+      });
+    }
     res.status(200).json({
       status: true,
       message: 'Login successful',
@@ -355,6 +362,7 @@ export const establishExternalSession = async (req: Request, res: Response, next
 
     if (isCookieAuth) {
       setAccessCookies(res, {
+        refreshCredential: refreshSession.rawToken,
         token: newToken,
         tokenId: String(token_id),
         userId: String(userDetails._id),

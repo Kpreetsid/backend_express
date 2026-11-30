@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { cookieAuth, refreshToken } from '../configDB';
-import { LEGACY_ACCESS_COOKIE_NAME, verifyCsrfToken } from '../user/authentication/authCookie.service';
+import { getAccessTokenFromCookies, LEGACY_ACCESS_COOKIE_NAME, matchesCsrfCredential, readCsrfClaims } from '../user/authentication/authCookie.service';
+import { matchesLegacyRefreshSession } from '../user/authentication/refreshToken.service';
 import { cookieService } from '../utils/cookie';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -23,20 +24,22 @@ const EXCLUDED_PATHS = new Set([
   '/reset-password/change-password'
 ]);
 
-const isExcludedPath = (req: Request): boolean => {
+const refreshPaths = new Set(['/auth/refresh', '/users/refresh']);
+
+const matchesPath = (req: Request, paths: Set<string>): boolean => {
   // Match Express's case-insensitive path and optional trailing slash, never queries.
   const path = (req.originalUrl || req.path || '').split('?')[0].toLowerCase().replace(/\/$/, '');
   const base = (process.env.API_BASE_PATH || '/cmms_express').toLowerCase();
   const mounts = ['/api/v1', '/api', base + '/api/v1', base + '/api'];
-  return mounts.some(mount => path.startsWith(mount + '/') && EXCLUDED_PATHS.has(path.slice(mount.length)));
+  return mounts.some(mount => path.startsWith(mount + '/') && paths.has(path.slice(mount.length)));
 };
 
 const isCookieAuthenticatedRequest = (req: Request): boolean => {
   return cookieService.has(req, [cookieAuth.accessCookieName, LEGACY_ACCESS_COOKIE_NAME, refreshToken.cookieName]);
 };
 
-export const csrfProtection = (req: Request, _res: Response, next: NextFunction): void => {
-  if (SAFE_METHODS.has(req.method.toUpperCase()) || isExcludedPath(req) || !isCookieAuthenticatedRequest(req)) {
+export const csrfProtection = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+  if (SAFE_METHODS.has(req.method.toUpperCase()) || matchesPath(req, EXCLUDED_PATHS) || !isCookieAuthenticatedRequest(req)) {
     next();
     return;
   }
@@ -44,7 +47,20 @@ export const csrfProtection = (req: Request, _res: Response, next: NextFunction)
   const cookieToken = cookieService.get(req, cookieAuth.csrfCookieName);
   const headerToken = String(req.get('X-CMMS-CSRF') || '');
 
-  if (!cookieToken || cookieToken !== headerToken || !verifyCsrfToken(cookieToken)) {
+  const refreshing = matchesPath(req, refreshPaths);
+  const credential = refreshing
+    ? cookieService.get(req, refreshToken.cookieName) || String(req.body?.refreshToken || req.headers['x-cmms-refresh-token'] || '')
+    : req.headers.authorization?.split(' ')[1] || getAccessTokenFromCookies(req);
+  if (!credential && !refreshing) {
+    next(Object.assign(new Error('Access session expired'), { status: 401 }));
+    return;
+  }
+  const claims = cookieToken && cookieToken === headerToken ? readCsrfClaims(cookieToken) : null;
+  const legacyRefresh = refreshing && claims && claims.access === undefined && claims.refresh === undefined;
+  const valid = claims && (legacyRefresh
+    ? await matchesLegacyRefreshSession(credential, claims.sid)
+    : matchesCsrfCredential(claims, refreshing ? 'refresh' : 'access', credential));
+  if (!valid) {
     next(Object.assign(new Error('Invalid CSRF token'), { status: 403, name: 'ForbiddenError' }));
     return;
   }

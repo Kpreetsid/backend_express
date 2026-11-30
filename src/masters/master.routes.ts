@@ -1,5 +1,5 @@
 import express from 'express';
-const router = express.Router();
+import { hasAccountFeature } from '../middlewares/permission';
 import usersRouter from './user/user.routes';
 import assetsRouter from './asset/asset.routes';
 import equipmentRoutes from './equipment/equipment.routes';
@@ -17,29 +17,32 @@ import partsTypeRoutes from './part-type/parts-type.routes';
 import inspectionRoutes from './inspection/inspection.routes';
 import analysisFeatureRoutes from './analysisFeature/analysisFeature.routes';
 
-const withAccountFeature = (
-    _menuKey: string,
-    registerRoutes: (router: express.Router) => void
-): express.Router => {
-    const featureRouter = express.Router();
-    registerRoutes(featureRouter);
-    return featureRouter;
-};
-
 export default (): express.Router => {
+    const router = express.Router();
     usersRouter(router);
     companyRoutes(router);
-    router.use(withAccountFeature('asset', assetsRouter));
-    router.use(withAccountFeature('asset', equipmentRoutes));
-    router.use(withAccountFeature('inventory', partsRoutes));
-    router.use(withAccountFeature('inventory', partsTypeRoutes));
-    router.use(withAccountFeature('posts', postsRoutes));
-    router.use(withAccountFeature('preventive', scheduleRoutes));
-    router.use(withAccountFeature('inspections', inspectionRoutes));
-    router.use(withAccountFeature('form', sopsRoutes));
-    router.use(withAccountFeature('location', locationRoutes));
-    router.use(withAccountFeature('form_category', formCategoryRoutes));
-    router.use(withAccountFeature('observation', observationRoutes));
+    router.use('/assets', hasAccountFeature('asset'));
+    assetsRouter(router);
+    router.use('/equipment', hasAccountFeature('asset'));
+    equipmentRoutes(router);
+    router.use('/parts', hasAccountFeature('inventory'));
+    partsRoutes(router);
+    router.use('/parts-types', hasAccountFeature('inventory'));
+    partsTypeRoutes(router);
+    router.use('/posts', hasAccountFeature('posts'));
+    postsRoutes(router);
+    router.use('/schedulers', hasAccountFeature('preventive'));
+    scheduleRoutes(router);
+    router.use('/inspections', hasAccountFeature('inspections'));
+    inspectionRoutes(router);
+    router.use('/sops', hasAccountFeature('form'));
+    sopsRoutes(router);
+    router.use('/locations', hasAccountFeature('location'));
+    locationRoutes(router);
+    router.use('/form-categories', hasAccountFeature('form_category'));
+    formCategoryRoutes(router);
+    router.use('/observations', hasAccountFeature('observation'));
+    observationRoutes(router);
     floorMapRoutes(router);
     troubleshootGuideRoutes(router);
     analysisFeatureRoutes(router);

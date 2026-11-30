@@ -52,6 +52,15 @@ const hashRefreshToken = (token: string): string => {
     .digest('hex');
 };
 
+export const matchesLegacyRefreshSession = async (raw: string, sessionId: string): Promise<boolean> => {
+  if (!raw || !mongoose.isObjectIdOrHexString(sessionId)) return false;
+  const row = await TokenModel.exists({
+    _id: hashRefreshToken(raw), token_id: sessionId, principalType: REFRESH_PRINCIPAL_TYPE,
+    tokenType: 'refresh', revokedAt: { $exists: false }, expiresAt: { $gt: new Date() }
+  }).read('primary');
+  return !!row;
+};
+
 const createRawRefreshToken = (): string => crypto.randomBytes(64).toString('base64url');
 
 const getRequestRefreshToken = (req: Request): string => {
@@ -279,17 +288,6 @@ class RefreshTokenService {
     const effectivePermissions = accountAccessService.getEffectivePermissions(userRoleData, accountDetails[0]);
 
     const accessSession = await this.createAccessSession(user, {}, storedRefreshToken.created);
-    if (cookieEnabled) {
-      setAccessCookies(res, {
-        token: accessSession.token,
-        tokenId: String(accessSession.token_id),
-        userId: String(user._id),
-        accountId: String(user.account_id),
-        ttlSeconds: accessSession.ttlSeconds
-      });
-    } else {
-      clearAuthCookies(res);
-    }
     let replacementRefreshToken: string | undefined;
     let replacementRefreshHash: string | undefined;
     if (refreshTokenConfig.rotate) {
@@ -329,6 +327,18 @@ class RefreshTokenService {
         [tokenHash, ...(replacementRefreshHash ? [replacementRefreshHash] : [])]);
     }
 
+    if (cookieEnabled) {
+      setAccessCookies(res, {
+        token: accessSession.token,
+        refreshCredential: replacementRefreshToken || rawToken,
+        tokenId: String(accessSession.token_id),
+        userId: String(user._id),
+        accountId: String(user.account_id),
+        ttlSeconds: accessSession.ttlSeconds
+      });
+    } else {
+      clearAuthCookies(res);
+    }
     return {
       authMethod: cookieEnabled ? 'cookie' : 'localStorage',
       token: accessSession.token,

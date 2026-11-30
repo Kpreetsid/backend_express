@@ -116,7 +116,7 @@ class RolesController {
           req.body.data,
           accountRoleMenu
         )
-      }, user_id);
+      }, user_id, account_id);
       if (!data) {
         throw Object.assign(new Error('Role not updated'), { status: 404 });
       }
@@ -135,7 +135,7 @@ class RolesController {
       if (!existingData || existingData.length === 0) {
         throw Object.assign(new Error('Role not found'), { status: 404 });
       }
-      const data = await rolesService.removeById(id, user_id);
+      const data = await rolesService.removeById(id, user_id, account_id);
       if (!data) {
         throw Object.assign(new Error('Role not deleted'), { status: 404 });
       }

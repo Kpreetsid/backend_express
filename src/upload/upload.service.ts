@@ -1,23 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
-import { UploadModel } from '../models/upload.model';
 import { storageProvider } from '../_config/storage';
 import { uploadFilesService } from './upload.multer';
 
 class UploadService {
-  private formatUploadResponse(file: any, req: Request, folderName?: string) {
+  private formatUploadResponse(file: any, folderName?: string) {
     const fileName = file.filename || file.fileName;
     const fileURL = storageProvider.getURL(fileName, folderName);
-    
-    return new UploadModel({
+
+    return {
       originalName: file.originalname || file.originalName || fileName,
       type: file.mimetype || file.type,
-      destination: file.destination,
       folderName: folderName,
       fileName: fileName,
       fileURL: fileURL,
-      filePath: file.path || file.filePath,
       size: file.size
-    });
+    };
   }
 
   async uploadService(req: Request, res: Response, next: NextFunction): Promise<any> {
@@ -27,7 +24,7 @@ class UploadService {
       if (!files || files.length === 0) {
         throw Object.assign(new Error('No files uploaded'), { status: 400 });
       }
-      const data = files.map((file: any) => this.formatUploadResponse(file, req, folderName));
+      const data = files.map((file: any) => this.formatUploadResponse(file, folderName));
       return res.status(200).send({ status: true, message: 'Files uploaded successfully', data });
     } catch (error) {
       next(error);
@@ -44,7 +41,7 @@ class UploadService {
       }
       const accountId = (req as any).user?.account_id;
       const fileInfo = await uploadFilesService.uploadBase64Image(baseImage, folderName, accountId);
-      const data = this.formatUploadResponse(fileInfo, req, folderName);
+      const data = this.formatUploadResponse(fileInfo, folderName);
       return res.status(200).send({ status: true, message: "File uploaded successfully", data });
     } catch (error) {
       next(error);

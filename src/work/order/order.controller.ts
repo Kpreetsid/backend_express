@@ -64,9 +64,8 @@ class OrderController {
 
   async getOrderById(req: Request, res: Response, next: NextFunction): Promise<any> {
     try {
-      const { account_id } = get(req, "user", {}) as IUser;
-      const orderId = helperService.validateObjectId(String(req.params.id));
-      const data = await orderService.getAllOrders({ _id: orderId, account_id, visible: true });
+      const user = get(req, "user", {}) as IUser;
+      const data = await orderService.getVisibleOrder(String(req.params.id), user);
       setSyncVersionEtag(res, data);
       res.status(200).json({ status: true, message: "Work order fetched.", data });
     } catch (error) {
@@ -89,7 +88,7 @@ class OrderController {
     try {
       const user = get(req, "user", {}) as IUser;
       const id = String(req.params.id);
-      const data = await orderService.updateById(id, req.body, user, getExpectedSyncVersion(req));
+      const data = await orderService.updateById(id, req.body, user, getExpectedSyncVersion(req), get(req, "role.workOrder.update_work_order_status") === true);
       setSyncVersionEtag(res, data);
       res.status(200).send({ status: true, message: 'Work order updated successfully.', data });
     } catch (error) {
@@ -119,7 +118,7 @@ class OrderController {
         throw Object.assign(new Error('No data provided for update'), { status: 400 });
       }
 
-      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user, getExpectedSyncVersion(req));
+      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user, getExpectedSyncVersion(req), get(req, "role.workOrder.update_work_order_status") === true);
       setSyncVersionEtag(res, data);
       res.status(200).send({ status: true, message: 'Work order updated successfully.', data });
     } catch (error) {
@@ -166,7 +165,17 @@ class OrderController {
       const newFiles = [...(existingOrder.files || []), ...fileDataList];
       await orderService.updateDataById(id, { files: newFiles }, user);
 
-      res.status(200).send({ status: true, message: 'Attachments uploaded successfully.', data: newFiles });
+      const publicFiles = newFiles.map(file => ({
+        originalName: file.originalName,
+        type: file.type,
+        fileName: file.fileName,
+        folderName: file.folderName,
+        fileUrl: file.fileUrl ?? file.fileURL,
+        fileURL: file.fileURL,
+        _id: file._id,
+        size: file.size
+      }));
+      res.status(200).send({ status: true, message: 'Attachments uploaded successfully.', data: publicFiles });
     } catch (error) {
       next(error);
     }
@@ -584,7 +593,7 @@ class OrderController {
         query: req.body
       });
       match.status = { $in: ['Open', 'Blocked', 'Waiting-on-Parts', 'Waiting-on-Permit', 'In-Progress', 'On-Hold'] };
-      const data = await orderService.getAllOrders(match);
+      const data = await orderService.getAllOrders(match, undefined, true);
       res.status(200).json({ status: true, message: "Work order pending orders fetched successfully.", data });
     } catch (error) {
       next(error);
@@ -594,7 +603,7 @@ class OrderController {
   async getHistory(req: Request, res: Response, next: NextFunction): Promise<any> {
     try {
       const orderId = String(req.params.id);
-      const data = await orderService.getHistory(orderId);
+      const data = await orderService.getHistory(orderId, get(req, "user", {}) as IUser);
       res.status(200).json({ status: true, message: "Work order history fetched successfully.", data });
     } catch (error) {
       next(error);
@@ -603,9 +612,8 @@ class OrderController {
 
   async getActivity(req: Request, res: Response, next: NextFunction): Promise<any> {
     try {
-      const { account_id } = get(req, "user", {}) as IUser;
       const orderId = String(req.params.id);
-      const data = await orderService.getActivity(orderId, account_id);
+      const data = await orderService.getActivity(orderId, get(req, "user", {}) as IUser);
       res.status(200).json({ status: true, message: "Work order activity fetched successfully.", data });
     } catch (error) {
       next(error);

@@ -232,6 +232,14 @@ test('updateUserNotificationsByUser performs a single bulkWrite for multiple map
     return query({ _id: userId });
   });
 
+  t.mock.method(MapUserAssetLocationModel, 'find', () => query([
+    { _id: mappingId, assetId }, { _id: secondMappingId, assetId }
+  ]));
+  t.mock.method(AssetModel, 'find', (filter: any) => {
+    assert.equal(filter.account_id, accountId);
+    assert.equal(filter.visible, true);
+    return query([{ _id: assetId }]);
+  });
   let capturedBulkOps: any = null;
   t.mock.method(MapUserAssetLocationModel, 'bulkWrite', (ops: any, opts: any) => {
     capturedBulkOps = ops;
@@ -312,4 +320,25 @@ test('updateUserNotificationsByUser validates userId and mapping structure', asy
       (e: any) => e.status === 400
     );
   }
+});
+
+test('bulk rejects a mixed batch before writing when a legacy row points outside visible tenant assets', async t => {
+  const { updateUserNotificationsByUser } = require('./index');
+  t.mock.method(UserModel, 'findOne', () => query({ _id: userId }));
+  t.mock.method(MapUserAssetLocationModel, 'find', (filter: any) => {
+    assert.equal(filter.userId, userId);
+    assert.deepEqual(filter.$and[0].$or, [{ account_id: accountId }, { account_id: { $exists: false } }]);
+    return query([{ _id: mappingId, assetId }, { _id: parentId, assetId: foreignId }]);
+  });
+  t.mock.method(AssetModel, 'find', (filter: any) => {
+    assert.equal(filter.account_id, accountId);
+    assert.equal(filter.visible, true);
+    return query([{ _id: assetId }]);
+  });
+  const write = t.mock.method(MapUserAssetLocationModel, 'bulkWrite', () => assert.fail('Unexpected write'));
+  const notifications = { email: { alert: true } };
+  await assert.rejects(updateUserNotificationsByUser(accountId, {
+    userId, mappings: [{ mappingId, notifications }, { mappingId: parentId, notifications }]
+  }), (error: any) => error.status === 404);
+  assert.equal(write.mock.callCount(), 0);
 });

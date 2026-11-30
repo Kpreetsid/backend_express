@@ -104,7 +104,7 @@ export async function updateUserNotificationsByUser(accountId: string, body: unk
     if (!body.mappings.length) {
       throw failure('Provide a nonempty mappings array', 400);
     }
-    const bulkOps = [];
+    const targets = [];
     for (const item of body.mappings) {
       if (!record(item)) {
         throw failure('Each mapping update must be an object', 400);
@@ -116,24 +116,31 @@ export async function updateUserNotificationsByUser(accountId: string, body: unk
       const assetId = item.assetId ? validId(item.assetId, 'assetId') : undefined;
       const leaves = notificationPatch({ notifications: item.notifications });
 
-      const filter: any = {
-        userId,
-        ...tenantMapping(accountId)
-      };
-      if (mappingId) {
-        filter._id = mappingId;
-      }
-      if (assetId) {
-        filter.assetId = assetId;
-      }
-
-      bulkOps.push({
-        updateOne: {
-          filter,
-          update: { $set: leaves }
-        }
-      });
+      targets.push({ mappingId, assetId, leaves });
     }
+
+    const selectors = targets.map(({ mappingId, assetId }) => ({
+      ...(mappingId && { _id: mappingId }), ...(assetId && { assetId })
+    }));
+    const rows = await MapUserAssetLocationModel.find({
+      userId, $and: [tenantMapping(accountId), { $or: selectors }]
+    }).select('_id assetId').lean();
+    const assets = await AssetModel.find({
+      _id: { $in: rows.map(row => row.assetId).filter(id => id != null).map(String) }, account_id: accountId, visible: true
+    }).select('_id').lean();
+    const allowed = new Set(assets.map(asset => String(asset._id)));
+    const byId = new Map(rows.map(row => [String(row._id), row]));
+    const byAsset = new Map(rows.map(row => [String(row.assetId), row]));
+    const bulkOps = targets.map(({ mappingId, assetId, leaves }) => {
+      const row = mappingId ? byId.get(mappingId.toLowerCase()) : byAsset.get(String(assetId).toLowerCase());
+      if (!row || !allowed.has(String(row.assetId)) || (assetId && String(row.assetId) !== assetId.toLowerCase())) {
+        throw failure('Notification assignment not found', 404);
+      }
+      return { updateOne: {
+        filter: { _id: row._id, assetId: row.assetId, userId, ...tenantMapping(accountId) },
+        update: { $set: leaves }
+      } };
+    });
 
     const bulkResult = await MapUserAssetLocationModel.bulkWrite(bulkOps, { ordered: false });
     return {

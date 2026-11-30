@@ -95,6 +95,7 @@ async function completeTwoStepSession(req: Request, res: Response, user: IUser, 
 
     if (isCookieAuth) {
       setAccessCookies(res, {
+        refreshCredential: refreshSession.rawToken,
         token,
         tokenId: String(token_id),
         userId: String(user._id),

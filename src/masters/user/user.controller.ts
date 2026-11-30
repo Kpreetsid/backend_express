@@ -1,6 +1,6 @@
 import { controllerCache } from '../../_cache/controllerCache.service';
 import { Request, Response, NextFunction } from 'express';
-import { get } from 'lodash';
+import { get, pick } from 'lodash';
 import { usersService } from './user.service';
 import { IUser } from '../../models/user.model';
 import { resetPasswordService } from '../../user/resetPassword/resetPassword.service';
@@ -73,7 +73,10 @@ class UserController {
   async createUser(req: Request, res: Response, next: NextFunction) {
     try {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
-      const body = req.body;
+      const body = pick(req.body, ['username', 'email', 'password', 'firstName', 'lastName', 'phone_no', 'user_role', 'user_status', 'user_profile_img']) as IUser;
+      if (body.user_role === 'admin' && get(req, 'user.user_role') !== 'admin') {
+        throw Object.assign(new Error('Administrator role assignment requires an administrator'), { status: 403 });
+      }
       const emailExists = await usersService.getAllUsers({ email: body.email });
       if (emailExists.length) throw Object.assign(new Error("Email already exists"), { status: 400 });
 
@@ -118,7 +121,12 @@ class UserController {
       if (userData[0].user_status !== 'active' && body.user_status === 'active') {
         await subscriptionLimitService.assertCanCreate(user.account_id, 'user');
       }
-      const data = await usersService.updateUserDetails(String(id), { ...userData[0].toObject(), ...body, updatedBy: user._id });
+      const fields: Partial<IUser> = pick(body, ['firstName', 'lastName', 'username', 'email', 'phone_no', 'user_profile_img', 'isVerified', 'user_status']);
+      if (body.user_role && body.user_role !== userData[0].user_role) {
+        if (user.user_role !== 'admin') throw Object.assign(new Error('Role change requires an administrator'), { status: 403 });
+        fields.user_role = body.user_role;
+      }
+      const data = await usersService.updateUserDetails(filter, { ...fields, updatedBy: user._id });
       if (!data) {
         throw Object.assign(new Error("Failed to update user"), { status: 500 });
       }
@@ -189,7 +197,7 @@ class UserController {
       const userData = await usersService.getAllUsers(filter);
       if (!userData.length)
         throw Object.assign(new Error("User not found or already deleted"), { status: 404 });
-      await usersService.removeById(String(id));
+      await usersService.removeById(String(id), user.account_id);
       res.status(200).json({ status: true, message: "User deleted successfully" });
     } catch (error) {
       next(error);

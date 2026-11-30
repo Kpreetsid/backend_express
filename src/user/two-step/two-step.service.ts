@@ -75,16 +75,20 @@ export function createTwoStepService(deps: TwoStepDependencies) {
       || +record.expiresAt <= now || record.attempts >= MAX_ATTEMPTS || +record.lockedUntil > now) throw invalid();
   }
   function liveFilter(record: TwoStepRecord, now: number) {
-    return { _id: record._id, version: record.version, challengeDigest: record.challengeDigest,
+    return {
+      _id: record._id, version: record.version, challengeDigest: record.challengeDigest,
       deliveryState: 'ready', consumedAt: null, expiresAt: { $gt: new Date(now) },
-      attempts: { $lt: MAX_ATTEMPTS }, lockedUntil: { $lte: new Date(now) } };
+      attempts: { $lt: MAX_ATTEMPTS }, lockedUntil: { $lte: new Date(now) }
+    };
   }
   function empty(user: any, account: any, now: number): TwoStepRecord {
-    return { _id: hash(JSON.stringify(['two-step-principal-v1', id(account), id(user)])),
+    return {
+      _id: hash(JSON.stringify(['two-step-principal-v1', id(account), id(user)])),
       version: 0, userId: id(user), accountId: id(account), challengeDigest: null,
       codeDigest: null, credentialDigest: null, policyRevision: 0, responseMode: 'login', sessionStartedAt: now,
       expiresAt: new Date(0), attempts: 0, attemptWindowStartedAt: new Date(now), consumedAt: null,
-      deliveryState: 'invalid', nextSendAt: new Date(0), sendTimes: [], lockedUntil: new Date(0), purgeAt: new Date(now + RETENTION) };
+      deliveryState: 'invalid', nextSendAt: new Date(0), sendTimes: [], lockedUntil: new Date(0), purgeAt: new Date(now + RETENTION)
+    };
   }
 
   async function deliver(record: TwoStepRecord, token: string, code: string) {
@@ -100,12 +104,16 @@ export function createTwoStepService(deps: TwoStepDependencies) {
     }
     const now = deps.now();
     const activated = now < +record.expiresAt && await deps.store.compareAndSet(
-      { _id: record._id, version: record.version, challengeDigest: record.challengeDigest, deliveryState: 'pending',
-        expiresAt: { $gt: new Date(now) } },
+      {
+        _id: record._id, version: record.version, challengeDigest: record.challengeDigest, deliveryState: 'pending',
+        expiresAt: { $gt: new Date(now) }
+      },
       { ...record, version: record.version + 1, deliveryState: 'ready' });
     if (!activated) throw invalid();
-    return { twoStepRequired: true as const, challengeToken: token,
-      expiresAt: record.expiresAt, resendAvailableAt: record.nextSendAt };
+    return {
+      twoStepRequired: true as const, challengeToken: token,
+      expiresAt: record.expiresAt, resendAvailableAt: record.nextSendAt
+    };
   }
 
   async function reserve(record: TwoStepRecord, user: any, account: any, mode: ResponseMode, sessionStartedAt: number, key: string, resend: boolean) {
@@ -118,13 +126,15 @@ export function createTwoStepService(deps: TwoStepDependencies) {
     if (!/^\d{4}$/.test(code)) throw unavailable();
     // Guess budgets survive both resends and fresh password submissions.
     const resetAttempts = !resend && now >= +record.attemptWindowStartedAt + WINDOW;
-    const next: TwoStepRecord = { ...record, version: record.version + 1, challengeDigest: hash(token),
+    const next: TwoStepRecord = {
+      ...record, version: record.version + 1, challengeDigest: hash(token),
       credentialDigest: credential(key, user, id(account)), policyRevision: account.two_step_auth_revision ?? 0,
       responseMode: mode, sessionStartedAt, expiresAt: new Date(now + EXPIRY),
       attempts: resetAttempts ? 0 : record.attempts,
       attemptWindowStartedAt: resetAttempts ? new Date(now) : record.attemptWindowStartedAt,
       consumedAt: null, deliveryState: 'pending', nextSendAt: new Date(now + COOLDOWN),
-      sendTimes: [...sendTimes, new Date(now)], purgeAt: new Date(Math.max(now + RETENTION, +record.lockedUntil + RETENTION)) };
+      sendTimes: [...sendTimes, new Date(now)], purgeAt: new Date(Math.max(now + RETENTION, +record.lockedUntil + RETENTION))
+    };
     next.codeDigest = codeDigest(key, next, token, code);
     const filter = resend ? liveFilter(record, now) : { _id: record._id, version: record.version };
     if (!await deps.store.compareAndSet(filter, next)) return null;
@@ -142,7 +152,10 @@ export function createTwoStepService(deps: TwoStepDependencies) {
         const record = await deps.store.read({ _id: initial._id });
         if (!record) throw unavailable();
         const generation = await reserve(record, user, account, responseMode, sessionStartedAt, key, false);
-        if (generation) return deliver(generation.next, generation.token, generation.code);
+        if (generation) {
+          console.log("-----code----------", generation.code);
+          return deliver(generation.next, generation.token, generation.code)
+        };
       }
       throw limited();
     },
@@ -154,7 +167,10 @@ export function createTwoStepService(deps: TwoStepDependencies) {
         const { user, account } = await current(record, key);
         live(record, deps.now());
         const generation = await reserve(record, user, account, record.responseMode, record.sessionStartedAt, key, true);
-        if (generation) return deliver(generation.next, generation.token, generation.code);
+        if (generation) {
+          console.log("----generated code----", generation.code);
+          return deliver(generation.next, generation.token, generation.code)
+        };
       }
       throw limited();
     },
@@ -169,12 +185,14 @@ export function createTwoStepService(deps: TwoStepDependencies) {
         const correct = equalDigest(record.codeDigest, codeDigest(key, record, parsed.token, code));
         const attempts = record.attempts + (correct ? 0 : 1);
         const exhausted = attempts >= MAX_ATTEMPTS;
-        const next: TwoStepRecord = { ...record, version: record.version + 1, attempts,
+        const next: TwoStepRecord = {
+          ...record, version: record.version + 1, attempts,
           consumedAt: correct ? new Date(now) : null,
           deliveryState: correct ? 'consumed' : exhausted ? 'invalid' : 'ready',
           lockedUntil: exhausted ? new Date(now + WINDOW) : record.lockedUntil,
           codeDigest: correct || exhausted ? null : record.codeDigest,
-          purgeAt: new Date(now + RETENTION) };
+          purgeAt: new Date(now + RETENTION)
+        };
         if (!await deps.store.compareAndSet(liveFilter(record, now), next)) continue;
         if (correct) {
           // Identity changes while MongoDB commits must not create a new session.

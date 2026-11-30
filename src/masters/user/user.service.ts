@@ -110,20 +110,22 @@ class UsersService {
     }
   };
 
-  async updateUserDetails(id: string, body: IUser) {
+  async updateUserDetails(filter: Record<string, any>, body: Partial<IUser>) {
     if (body.user_status === 'inactive' || (body as any).visible === false) {
-      const current = await UserModel.findById(id);
-      if (current) await emailLoginService.revokeUser(String(id), String(current.account_id), 'system', 'user-disabled');
+      const current = await UserModel.findOne(filter);
+      if (current) await emailLoginService.revokeUser(String(current._id), String(current.account_id), 'system', 'user-disabled');
     }
-    return await UserModel.findByIdAndUpdate(id, body, { returnDocument: 'after' });
+    return await UserModel.findOneAndUpdate(filter, { $set: body }, { returnDocument: 'after', runValidators: true });
   }
 
-  async removeById(id: string) {
-    const current = await UserModel.findById(id);
+  async removeById(id: string, accountId: IUser["account_id"]) {
+    const filter = { _id: id, account_id: accountId };
+    const current = await UserModel.findOne(filter);
+    if (!current) throw Object.assign(new Error("User not found"), { status: 404 });
     if (current) await emailLoginService.revokeUser(id, String(current.account_id), 'system', 'user-disabled');
     return await withTransaction(async (session) => {
       await MapUserAssetLocationModel.deleteMany({ userId: id }, { session });
-      return await UserModel.findByIdAndUpdate(id, { visible: false, user_status: 'inactive' }, { returnDocument: 'after', session });
+      return await UserModel.findOneAndUpdate(filter, { visible: false, user_status: 'inactive' }, { returnDocument: 'after', session });
     });
   };
 }

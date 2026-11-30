@@ -61,12 +61,13 @@ class FloorMapController {
 
   updateFloorMap = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { _id: user_id } = get(req, "user", {}) as IUser;
+      const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       const { id } = req.params;
       const data = await floorMapService.updateById(
         helperService.validateObjectId(String(id)),
         req.body,
         user_id,
+        account_id,
       );
       if (!data) {
         throw Object.assign(new Error("Floor Map not updated"), { status: 404 });

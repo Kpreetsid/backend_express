@@ -1,3 +1,4 @@
+import { adminAction } from '../../middlewares/permission';
 import express from 'express';
 import { userController } from './user.controller';
 import rolesRoutes from './role/roles.routes';
@@ -15,11 +16,11 @@ export default (router: express.Router) => {
     userRouter.get('/', userController.getUsers);
     userRouter.get('/:id', validateParamId, userController.getUser);
     userRouter.get('/location/:id', validateParamId, userController.getLocationWiseUsers);
-    userRouter.post('/', userValidator, validate, userController.createUser);
+    userRouter.post('/', adminAction('users', 'add'), userValidator, validate, userController.createUser);
     userRouter.post('/change-password', userController.updatePasswordUser);
-    userRouter.put('/:id', validateParamId, userController.updateUser);
-    userRouter.patch('/:id', validateParamId, userController.updateUser);
-    userRouter.delete('/:id', validateParamId, userController.removeUser);
+    userRouter.put('/:id', adminAction('users', 'edit'), validateParamId, userController.updateUser);
+    userRouter.patch('/:id', adminAction('users', 'edit'), validateParamId, userController.updateUser);
+    userRouter.delete('/:id', adminAction('users', 'delete'), validateParamId, userController.removeUser);
     router.use('/users', userRouter);
 }
 

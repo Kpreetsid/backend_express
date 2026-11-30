@@ -7,35 +7,21 @@ const splitOrigins = (value?: string): string[] => {
     .filter(Boolean);
 };
 
-const defaultAllowedOrigins = [
-  'http://localhost:4200',
-  'http://localhost:4300',
-  'https://new.presageinsights.ai',
-  'https://app.presageinsights.ai'
-];
+const configuredOrigins = () => process.env.ALLOWED_ORIGINS ?? process.env.SOCKET_CORS_ORIGIN;
+const localDevelopment = () => ['development', 'test'].includes(process.env.NODE_ENV || '');
 
 export const getAllowedOrigins = (): string[] => {
-  const configured = splitOrigins(process.env.ALLOWED_ORIGINS || process.env.SOCKET_CORS_ORIGIN);
-  if (configured.length) return Array.from(new Set([...configured, ...defaultAllowedOrigins]));
-
-  if (process.env.NODE_ENV === 'production') {
-    return defaultAllowedOrigins;
-  }
-
-  return defaultAllowedOrigins;
+  const configured = configuredOrigins();
+  if (configured !== undefined) return [...new Set(splitOrigins(configured))];
+  if (process.env.NODE_ENV === 'production') return ['https://app.presageinsights.ai'];
+  if (localDevelopment() || process.env.NODE_ENV === 'staging') return ['https://new.presageinsights.ai'];
+  return [];
 };
 
 export const isOriginAllowed = (origin?: string): boolean => {
-  if (!origin) return true;
-
-  const allowedOrigins = getAllowedOrigins();
-  if (allowedOrigins.includes(origin)) return true;
-
-  if (process.env.NODE_ENV !== 'production') {
-    return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-  }
-
-  return false;
+  if (!origin || getAllowedOrigins().includes(origin)) return true;
+  return configuredOrigins() === undefined && localDevelopment()
+    && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 };
 
 export const corsOptions: CorsOptions = {

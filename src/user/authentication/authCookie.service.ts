@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import { CookieOptions, Request, Response } from 'express';
 import { auth, cookieAuth, refreshToken } from '../../configDB';
 import { parseTtlSeconds } from '../../utils/ttl';
@@ -10,6 +11,7 @@ export const LEGACY_STATE_COOKIE_NAME = 'auth_state';
 
 interface AccessCookieInput {
   token: string;
+  refreshCredential?: string;
   tokenId: string;
   userId: string;
   accountId: string;
@@ -94,9 +96,11 @@ const sign = (value: string): string => crypto
   .update(value)
   .digest('base64url');
 
-const createCsrfToken = (tokenId: string, ttlSeconds: number): string => {
+const createCsrfToken = (input: AccessCookieInput, ttlSeconds: number): string => {
   const payload = Buffer.from(JSON.stringify({
-    sid: tokenId,
+    sid: input.tokenId,
+    access: sign('access:' + input.token),
+    refresh: input.refreshCredential ? sign('refresh:' + input.refreshCredential) : undefined,
     nonce: crypto.randomBytes(16).toString('base64url'),
     exp: Math.floor(Date.now() / 1000) + ttlSeconds
   })).toString('base64url');
@@ -122,11 +126,8 @@ export const setAccessCookies = (res: Response, input: AccessCookieInput): void 
   cookieService.set(res, cookieAuth.accessCookieName, input.token, options);
   cookieService.set(res, cookieAuth.accountCookieName, input.accountId, options);
   cookieService.set(res, cookieAuth.stateCookieName, encryptMinimalState(input), options);
-  setCsrfCookie(res, input.tokenId, csrfTtlSeconds(input.ttlSeconds));
-};
-
-export const setCsrfCookie = (res: Response, tokenId: string, ttlSeconds: number): void => {
-  cookieService.set(res, cookieAuth.csrfCookieName, createCsrfToken(tokenId, ttlSeconds), readableCookie(ttlSeconds));
+  const ttlSeconds = csrfTtlSeconds(input.ttlSeconds);
+  cookieService.set(res, cookieAuth.csrfCookieName, createCsrfToken(input, ttlSeconds), readableCookie(ttlSeconds));
 };
 
 export const clearAuthCookies = (res: Response): void => {
@@ -135,15 +136,36 @@ export const clearAuthCookies = (res: Response): void => {
   cookieService.clear(res, cookieAuth.csrfCookieName, clearReadableCookie());
 };
 
-export const verifyCsrfToken = (token: string): boolean => {
-  const [payload, signature] = String(token || '').split('.');
-  if (!payload || !signature || !safeEqual(signature, sign(payload))) {
-    return false;
-  }
+interface CsrfClaims {
+  sid: string;
+  access?: string;
+  refresh?: string;
+  exp: number;
+}
 
+export const readCsrfClaims = (token: string): CsrfClaims | null => {
+  const [payload, signature, extra] = token.split('.');
+  if (extra !== undefined || !payload || !signature || !safeEqual(signature, sign(payload))) return null;
   try {
-    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { exp?: number };
-    return typeof decoded.exp === 'number' && decoded.exp > Math.floor(Date.now() / 1000);
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return typeof claims?.sid === 'string' && claims.sid && typeof claims.exp === 'number'
+      && claims.exp > Math.floor(Date.now() / 1000) ? claims : null;
+  } catch {
+    return null;
+  }
+};
+
+export const matchesCsrfCredential = (claims: CsrfClaims, kind: 'access' | 'refresh', credential: string): boolean => {
+  if (!credential) return false;
+  const binding = claims[kind];
+  if (typeof binding === 'string') return safeEqual(binding, sign(kind + ':' + credential));
+  // Older cookies carry the signed access-session ID but no credential fingerprint.
+  if (kind !== 'access' || claims.access !== undefined || claims.refresh !== undefined) return false;
+  try {
+    const verified = jwt.verify(credential, auth.secret, {
+      algorithms: [auth.algorithm as jwt.Algorithm], issuer: auth.issuer, audience: auth.audience
+    });
+    return typeof verified !== 'string' && verified.jti === claims.sid;
   } catch {
     return false;
   }

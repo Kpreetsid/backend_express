@@ -114,7 +114,8 @@ const isRecord = (value: unknown): value is Record<string, any> => {
 class AccountAccessService {
   isKnownFeature(menuKey: string): boolean {
     if (!menuKey) return false;
-    return !!RoleManager.getRoleMenu("standard_account")[menuKey]
+    return Object.prototype.hasOwnProperty.call(ACCOUNT_ADDITIVE_FEATURES, menuKey)
+      || !!RoleManager.getRoleMenu("standard_account")[menuKey]
       || !!UserRoleManager.getAdminRoleMenu()[menuKey]
       || !!PLATFORM_MODULE_RULES[menuKey]
       || !!PARENT_PLATFORM_MODULE_RULES[menuKey]

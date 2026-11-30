@@ -3,6 +3,8 @@ import fs from "fs";
 import crypto from "crypto";
 import { storageProvider } from "../_config/storage";
 
+import { decodeImage } from './content-validation';
+
 const ALLOWED_FOLDERS = new Set([
   'assets',
   'asset_report',
@@ -68,21 +70,12 @@ class UploadFilesService {
         throw Object.assign(new Error('Base64 image data is required'), { status: 400 });
       }
 
-      let mimeType = "image/png";
-      let base64Data: string;
-      const matches = base64Image.match(/^data:(image\/\w+);base64,(.+)$/);
-      if (matches) {
-        mimeType = matches[1];
-        base64Data = matches[2];
-      } else {
-        base64Data = base64Image;
+      const { buffer: imageBuffer, mime: mimeType, extension } = decodeImage(base64Image);
+      if (folderName && !ALLOWED_FOLDERS.has(folderName)) {
+        throw Object.assign(new Error('Invalid destination folder'), { status: 400 });
       }
-
-      const imageBuffer = Buffer.from(base64Data, "base64");
-      const extension = mimeType.split("/")[1];
-
       const fileName = this.generateFileName(extension, folderName, accountId);
-      
+
       const file = await storageProvider.upload(imageBuffer, fileName, mimeType, folderName);
 
       return {
@@ -111,4 +104,4 @@ class UploadFilesService {
   };
 }
 
-export const uploadFilesService = new UploadFilesService();
+export const uploadFilesService = new UploadFilesService();

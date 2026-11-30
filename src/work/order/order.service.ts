@@ -2191,7 +2191,7 @@ class OrderService {
     ];
   }
 
-  async getAllOrders(match: any, session?: any): Promise<any> {
+  async getAllOrders(match: any, session?: any, allowEmpty = false): Promise<any> {
     const pipeline = this.getWorkOrderPipeline(match);
     const aggregateQuery = WorkOrderModel.aggregate(pipeline);
     if (session) {
@@ -2200,6 +2200,7 @@ class OrderService {
     const data = await aggregateQuery;
 
     if (!data || data.length === 0) {
+      if (allowEmpty) return [];
       throw Object.assign(new Error('No data found'), { status: 404 });
     }
 
@@ -2240,7 +2241,7 @@ class OrderService {
     }
 
     // Role and PageType Logic
-    if (query.pageTYPE) {
+    if (query.pageTYPE !== undefined) {
       switch (query.pageTYPE) {
         case "assignedToMe": {
           const ids = await userWorkOrderService.getMappedWorkOrderIDs(user_id);
@@ -2252,6 +2253,7 @@ class OrderService {
           break;
         }
         case "openToAll": {
+          if (user_role !== "admin") throw Object.assign(new Error("Shared queue requires administrator access"), { status: 403 });
           match.createdBy = { $ne: userObjectId };
           if (!query.status) {
             match.status = { $in: ["Open", "Blocked", "Waiting-on-Parts", "Waiting-on-Permit", "In-Progress", "On-Hold"] };
@@ -2260,6 +2262,8 @@ class OrderService {
           if (ids?.length) match._id = { $nin: ids };
           break;
         }
+        default:
+          throw Object.assign(new Error("Unknown work-order view"), { status: 400 });
       }
     } else if (user_role !== 'admin') {
       const userWorkOrderIdList = await userWorkOrderService.getMappedWorkOrderIDs(user_id);
@@ -4311,11 +4315,26 @@ class OrderService {
     });
   };
 
-  async updateById(id: any, body: any, user: IUser, expectedVersion?: number): Promise<any> {
+  private async authorizedOrderFilter(id: any, user: IUser) {
+    if (!user?._id || !user.account_id) throw Object.assign(new Error('Unauthorized'), { status: 401 });
+    const scope = await this.buildSearchMatch({
+      account_id: user.account_id, user_id: String(user._id), user_role: user.user_role, query: {}
+    });
+    return { ...scope, _id: helperService.validateObjectId(String(id)) };
+  }
+
+  async updateById(id: any, body: any, user: IUser, expectedVersion?: number, canChangeStatus = false): Promise<any> {
     return await withTransaction(async (session) => {
-      let existingOrder: any = await WorkOrderModel.findById(id).session(session);
+      const orderFilter = await this.authorizedOrderFilter(id, user);
+      const existingOrder: any = await WorkOrderModel.findOne(orderFilter).session(session);
       if (!existingOrder) {
         throw Object.assign(new Error('Work Order not found'), { status: 404 });
+      }
+      if (body.status !== undefined && body.status !== existingOrder.status && !canChangeStatus) {
+        throw Object.assign(new Error('Status change requires permission'), { status: 403 });
+      }
+      if (Object.keys(body).some(key => key.startsWith('$') || key.includes('.'))) {
+        throw Object.assign(new Error('Invalid work order field'), { status: 400 });
       }
       assertSyncVersion(existingOrder, expectedVersion);
 
@@ -4341,7 +4360,7 @@ class OrderService {
         }
       }
       
-      let updatedData = { ...existingOrder.toObject(), ...body };
+      let updatedData = { ...existingOrder.toObject(), ...body, _id: existingOrder._id, account_id: user.account_id, createdBy: existingOrder.createdBy };
       if (body.hasOwnProperty('parts')) {
         this.validateIncomingParts(body.parts || []);
       }
@@ -4408,25 +4427,18 @@ class OrderService {
       updatedData = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder(updatedData)));
       updatedData = this.syncStatusDetailAuditFields(this.syncCompletionAuditFields(updatedData, existingOrder.status, user), user);
       delete updatedData.sync_version;
-      const updateFilter: any = { _id: id };
+      const updateFilter: any = { ...orderFilter };
       if (expectedVersion !== undefined) updateFilter.sync_version = expectedVersion;
-      const data = await WorkOrderModel.findOneAndUpdate(updateFilter, updatedData, { returnDocument: 'after', session });
+      const data = await WorkOrderModel.findOneAndUpdate(updateFilter, { $set: updatedData }, { returnDocument: 'after', session });
       if (!data) {
         if (expectedVersion !== undefined) {
-          throw createSyncConflict(await WorkOrderModel.findById(id).session(session));
+          throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session));
         }
         throw Object.assign(new Error('Failed to update work order'), { status: 400 });
       }
       await this.logWorkOrderUpdateActivities(existingOrderSnapshot, data?.toObject ? data.toObject() : data, body, user, session, beforeAssignedUserIds);
       
-      let responseData: any = null;
-      try {
-        const resultData = await this.getAllOrders({ _id: id, account_id: user.account_id, visible: true }, session);
-        responseData = resultData[0];
-      } catch (readError: any) {
-        console.warn('Failed to fetch enriched work order after update, returning saved document instead:', readError?.message || readError);
-        responseData = data?.toObject ? data.toObject() : data;
-      }
+      const [responseData] = await this.getAllOrders({ _id: id, account_id: user.account_id, visible: true }, session);
       await notificationService.notifyAccountUsers({
         accountId: String(user.account_id),
         module: 'Work Order',
@@ -4441,12 +4453,15 @@ class OrderService {
   };
 
   async updateDataById(id: any, body: any, user: IUser): Promise<any> {
-    const existingOrder = await WorkOrderModel.findById(id);
+    const filter = await this.authorizedOrderFilter(id, user);
+    const existingOrder = await WorkOrderModel.findOne(filter);
+    if (!existingOrder) throw Object.assign(new Error("Work order not found"), { status: 404 });
     let sanitizedBody = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder({ ...body, updatedBy: user._id })));
     if (existingOrder) {
       sanitizedBody = this.syncStatusDetailAuditFields(this.syncCompletionAuditFields({ ...existingOrder.toObject(), ...sanitizedBody }, existingOrder.status, user), user);
     }
-    const updatedOrder = await WorkOrderModel.findByIdAndUpdate(id, sanitizedBody, { returnDocument: 'after' });
+    const updatedOrder = await WorkOrderModel.findOneAndUpdate(filter, { $set: sanitizedBody }, { returnDocument: 'after' });
+    if (!updatedOrder) throw Object.assign(new Error('Work order not found'), { status: 404 });
 
     if (existingOrder && updatedOrder && Object.prototype.hasOwnProperty.call(body || {}, 'files')) {
       const beforeFiles = Array.isArray(existingOrder.files) ? existingOrder.files : [];
@@ -4676,10 +4691,12 @@ class OrderService {
     });
   }
 
-  async getHistory(id: string): Promise<any> {
+  async getHistory(id: string, user: IUser): Promise<any> {
+    const orderFilter = await this.authorizedOrderFilter(id, user);
+    if (!await WorkOrderModel.exists(orderFilter)) throw Object.assign(new Error("Work order not found"), { status: 404 });
     const objectId = helperService.validateObjectId(id);
     const HistoryModel = (WorkOrderModel as any).getHistoryModel();
-    const pipeline = this.getWorkOrderPipeline({ original_id: objectId });
+    const pipeline = this.getWorkOrderPipeline({ original_id: objectId, account_id: user.account_id });
     pipeline.push({ $sort: { history_created_at: -1 } });
     const history = await HistoryModel.aggregate(pipeline);
     if (!history || history.length === 0) {
@@ -4688,7 +4705,14 @@ class OrderService {
     return history;
   }
 
-  async getActivity(id: string, account_id: any): Promise<any> {
+  async getVisibleOrder(id: string, user: IUser) {
+    return this.getAllOrders(await this.authorizedOrderFilter(id, user));
+  }
+
+  async getActivity(id: string, user: IUser): Promise<any> {
+    const filter = await this.authorizedOrderFilter(id, user);
+    if (!await WorkOrderModel.exists(filter)) throw Object.assign(new Error("Work order not found"), { status: 404 });
+    const account_id = user.account_id;
     const activity = await workOrderActivityService.getActivityHistory(id, account_id);
     if (!activity || activity.length === 0) {
       return [];

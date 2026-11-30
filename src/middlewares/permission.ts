@@ -65,6 +65,12 @@ export const hasAccountFeature = (menuKey: string, action: AccountAction = "view
   };
 };
 
+export const adminAction = (module: 'users' | 'permission', action: AccountAction) => [
+  hasAccountFeature('master_admin_panel'),
+  hasAccountFeature(module, action),
+  hasRolePermission(module, action)
+];
+
 export const hasAnyAccountFeature = (menuKeys: string[], action: AccountAction = "view") => {
   menuKeys.forEach((menuKey) => validateFeatureRule(menuKey, action));
   return (req: Request, res: Response, next: NextFunction) => {
