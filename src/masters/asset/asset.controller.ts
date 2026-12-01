@@ -266,15 +266,18 @@ class AssetController {
       if (!data) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
-      const assetsMapData = body.userIdList.map((user: any) => {
+      const assetsMapData = body.userIdList.map((user: string) => {
+        const alarmTypes = body?.alarmType || [];
         return {
           account_id,
           userId: user,
           assetId: data._id,
-          sendMail: body.alarmType.includes("sendMail"),
-          alert: body.alarmType.includes("alert"),
-          danger: body.alarmType.includes("danger"),
-          critical: body.alarmType.includes("critical"),
+          ...(alarmTypes.includes("sendMail") && {
+            sendMail: true,
+            alert: alarmTypes.includes("alert"),
+            danger: alarmTypes.includes("danger"),
+            critical: alarmTypes.includes("critical"),
+          }),
         };
       });
       await mapUserToAssetService.createMapUserAssets(assetsMapData);
