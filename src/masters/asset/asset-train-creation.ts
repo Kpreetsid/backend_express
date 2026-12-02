@@ -84,7 +84,6 @@ export function buildAssetTrainCreationPlan(body: any, accountId: any, userId: a
     !['alert', 'danger', 'critical', 'sendMail'].includes(type))) {
     invalid('Invalid alarm types.');
   }
-  const notifications = assetNotificationSettingsFromAlarmType(body.alarmType);
   const rootId = new Types.ObjectId();
   const { components: _components, notifications: _notifications, ...rootBody } = body;
   const root = {
@@ -110,7 +109,7 @@ export function buildAssetTrainCreationPlan(body: any, accountId: any, userId: a
   const users = [...new Set<string>(body.userIdList)];
   const mappings = assets.flatMap(asset => users.map(mappedUserId => ({
     account_id: accountId, assetId: asset._id, userId: mappedUserId,
-    notifications
+    notifications: assetNotificationSettingsFromAlarmType(body.alarmType)
   })));
   return {
     assets, mappings,

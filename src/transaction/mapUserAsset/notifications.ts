@@ -12,12 +12,12 @@ function isRecord(value: unknown): value is UnknownRecord {
 }
 
 export function defaultAssetNotificationSettings(): AssetNotificationSettings {
-  const levelDefaults = () => ({ alert: false, danger: false, critical: false });
+  const defaultLevels = () => ({ alert: false, danger: false, critical: false });
   return {
-    email: levelDefaults(),
-    push: levelDefaults(),
-    sms: levelDefaults(),
-    whatsapp: levelDefaults()
+    email: defaultLevels(),
+    push: defaultLevels(),
+    sms: defaultLevels(),
+    whatsapp: defaultLevels()
   };
 }
 
@@ -84,7 +84,7 @@ export function normalizeMappingNotifications(value: unknown): AssetNotification
   const settings = defaultAssetNotificationSettings();
 
   for (const channel of notificationChannels) {
-    const storedChannel = isRecord(stored[channel]) ? stored[channel] as UnknownRecord : {};
+    const storedChannel = isRecord(stored[channel]) ? stored[channel] : {};
     for (const level of notificationLevels) {
       const current = storedChannel[level];
       if (typeof current === 'boolean') {

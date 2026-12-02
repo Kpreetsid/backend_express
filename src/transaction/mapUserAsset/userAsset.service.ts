@@ -3,6 +3,10 @@ import { LocationModel } from "../../models/location.model";
 import { AssetModel } from "../../models/asset.model";
 import { helperService } from "../../utils/helper";
 import { UserModel } from "../../models/user.model";
+import {
+  assetNotificationSettingsFromAlarmType,
+  emailNotificationPatchFromAlarmType
+} from "./notifications";
 
 class MapUserToAssetService {
   getAssetsMappedData = async (userId: any) => {
@@ -20,7 +24,21 @@ class MapUserToAssetService {
   };
 
   createMapUserAssets = async (data: any, session?: any): Promise<any> => {
-    return await MapUserAssetLocationModel.insertMany(data, { session });
+    const assetsNeedingDefaults = data.filter((mapping: any) => mapping.assetId && mapping.notifications == null);
+    const assets = assetsNeedingDefaults.length
+      ? await AssetModel.find({ _id: { $in: assetsNeedingDefaults.map((mapping: any) => mapping.assetId) } })
+        .select('_id alarmType').lean().session(session)
+      : [];
+    const assetsById = new Map(assets.map((asset: any) => [String(asset._id), asset]));
+    const mappings = data.map((mapping: any) => {
+      if (!mapping.assetId || mapping.notifications != null) return mapping;
+      const asset = assetsById.get(String(mapping.assetId));
+      return {
+        ...mapping,
+        notifications: assetNotificationSettingsFromAlarmType(asset?.alarmType)
+      };
+    });
+    return await MapUserAssetLocationModel.insertMany(mappings, { session });
   };
 
   userAssets = async (match: any, populate: any, hierarchyAccountId?: any): Promise<any> => {
@@ -112,6 +130,31 @@ class MapUserToAssetService {
     }
   };
 
+  updateFlagOnAssetUpdate = async (assetId: any, userIdList: string[], alarmType: string[] = [], session?: any) => {
+    if (!userIdList?.length) return { matched: 0, modified: 0 };
+    const assetObjectId = helperService.validateObjectId(assetId);
+    const userObjectIds = helperService.validateObjectIds(userIdList.join(','));
+    const emailPatch = emailNotificationPatchFromAlarmType(alarmType);
+    const result: any = await MapUserAssetLocationModel.updateMany(
+      {
+        assetId: assetObjectId,
+        userId: { $in: userObjectIds }
+      },
+      { $set: emailPatch },
+      { session }
+    );
+
+    const assetChildList = await AssetModel.find({ parent_id: assetObjectId }).select("_id").lean().session(session);
+    for (const { _id } of assetChildList) {
+      await this.updateFlagOnAssetUpdate(String(_id), userIdList, alarmType, session);
+    }
+
+    return {
+      matched: result.matchedCount ?? result.n,
+      modified: result.modifiedCount ?? result.nModified
+    };
+  };
+
   addChildAssetMapping = async (id: string, userIdList: string[], session?: any) => {
     const assetId = helperService.validateObjectId(id);
     const userIds = helperService.validateObjectIds(userIdList.join(','));
@@ -122,7 +165,7 @@ class MapUserToAssetService {
       };
       return mapData;
     });
-    await MapUserAssetLocationModel.insertMany(queryArray, { session });
+    await this.createMapUserAssets(queryArray, session);
   }
 
   removeChildAssetMapping = async (id: string, userIdList: string[], session?: any) => {
@@ -174,7 +217,10 @@ export const updateLocationAssetMapping = async (locationId: string, userIdList:
     const assetRemoved = effectiveRemoved.filter(id => assetUsers.includes(id));
     if (assetAdded.length) {
       const assetAddedIds = helperService.validateObjectIds(assetAdded.join(','));
-      await MapUserAssetLocationModel.insertMany(assetAddedIds.map(userId => ({ assetId, userId: userId })), { ordered: false, session });
+      await mapUserToAssetService.createMapUserAssets(
+        assetAddedIds.map(userId => ({ assetId, userId })),
+        session
+      );
     }
     if (assetRemoved.length) {
       const assetRemovedIds = helperService.validateObjectIds(assetRemoved.join(','));
@@ -195,4 +241,4 @@ export const updateLocationAssetMapping = async (locationId: string, userIdList:
     const childUsers = childMappings.map(d => String(d.userId));
     await updateLocationAssetMapping(String(child._id), childUsers, effectiveAdded, effectiveRemoved, session);
   }
-};
+};
