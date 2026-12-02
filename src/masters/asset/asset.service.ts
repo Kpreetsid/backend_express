@@ -21,7 +21,26 @@ import { externalAPI } from '../../configDB';
 import { requireProcessorBaseUrl } from '../../utils/processor-url';
 import { buildChildComponent, componentIdentityForUpdate, deleteConfirmedChild } from './asset-component-management';
 import { getComponentDefinition } from '../../catalog/asset-train-catalog';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 class AssetService {
+  async validateAssignedUsers(accountId: any, rawUserIds: unknown, session?: any): Promise<string[]> {
+    if (!Array.isArray(rawUserIds) || !rawUserIds.length) {
+      throw Object.assign(new Error('Select at least one user.'), { status: 400 });
+    }
+    const userIds = [...new Set(rawUserIds.map((id: unknown) =>
+      String(helperService.validateObjectId(String(id)))
+    ))];
+    let query = UserModel.countDocuments({
+      _id: { $in: userIds.map(id => helperService.validateObjectId(id)) },
+      account_id: accountId
+    });
+    if (session) query = query.session(session);
+    if (await query !== userIds.length) {
+      throw Object.assign(new Error('One or more selected users are not available in this account.'), { status: 400 });
+    }
+    return userIds;
+  }
+
   async createChildComponent(rootId: string, body: any, accountId: any, userId: any, token: string) {
     requireProcessorBaseUrl(externalAPI.URL);
     const root = await AssetModel.findOne({ _id: rootId, account_id: accountId, visible: true }).lean();
@@ -325,19 +344,25 @@ class AssetService {
   }
 
   async createAssetOld(body: any, account_id: any, user_id: any): Promise<any> {
+    await this.validateAssignedUsers(account_id, body.userIdList);
     await subscriptionLimitService.assertCanCreate(account_id, 'asset');
     let assetClass = body.asset_class || 'class_3';
     let topLevelAssetId = body.top_level_asset_id;
 
     if (body.parent_id) {
-      const parentAsset: any = await AssetModel.findById(helperService.validateObjectId(String(body.parent_id))).lean();
-      if (parentAsset) {
-        if (parentAsset.asset_class) {
-          assetClass = parentAsset.asset_class;
-        }
-        if (!topLevelAssetId) {
-          topLevelAssetId = parentAsset.top_level ? parentAsset._id : (parentAsset.top_level_asset_id || parentAsset._id);
-        }
+      const parentAsset: any = await AssetModel.findOne({
+        _id: helperService.validateObjectId(String(body.parent_id)),
+        account_id,
+        visible: true
+      }).lean();
+      if (!parentAsset) {
+        throw Object.assign(new Error('Parent asset not found'), { status: 404 });
+      }
+      if (parentAsset.asset_class) {
+        assetClass = parentAsset.asset_class;
+      }
+      if (!topLevelAssetId) {
+        topLevelAssetId = parentAsset.top_level ? parentAsset._id : (parentAsset.top_level_asset_id || parentAsset._id);
       }
     }
 
@@ -352,22 +377,34 @@ class AssetService {
     return await data.save();
   }
 
-  async updateAssetOld(id: any, body: any, user_id: any): Promise<any> {
+  async updateAssetOld(id: any, body: any, user_id: any, account_id: any): Promise<any> {
     return await withTransaction(async (session) => {
       const validatedId = helperService.validateObjectId(String(id));
-      const existingAsset: any = await AssetModel.findById(validatedId).session(session).lean();
+      const existingAsset: any = await AssetModel.findOne({
+        _id: validatedId,
+        account_id,
+        visible: true
+      }).session(session).lean();
       if (!existingAsset) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
       body = componentIdentityForUpdate(existingAsset, body);
+      const assignedUsers = await this.validateAssignedUsers(account_id, body.userIdList, session);
 
       let targetAssetClass = body.asset_class || existingAsset.asset_class || 'class_1';
 
       // If the asset is a child asset (has parent_id), inherit asset_class from parent
       const parentId = body.parent_id || existingAsset.parent_id;
       if (parentId) {
-        const parentAsset: any = await AssetModel.findById(helperService.validateObjectId(String(parentId))).session(session).lean();
-        if (parentAsset && parentAsset.asset_class) {
+        const parentAsset: any = await AssetModel.findOne({
+          _id: helperService.validateObjectId(String(parentId)),
+          account_id,
+          visible: true
+        }).session(session).lean();
+        if (!parentAsset) {
+          throw Object.assign(new Error("Parent asset not found"), { status: 404 });
+        }
+        if (parentAsset.asset_class) {
           targetAssetClass = parentAsset.asset_class;
           body.asset_class = targetAssetClass;
         }
@@ -375,8 +412,10 @@ class AssetService {
         targetAssetClass = body.asset_class;
       }
 
-      await mapUserToAssetService.updateUserMapping(String(id), body.userIdList);
-      await mapUserToAssetService.updateFlagOnAssetUpdate(String(id), body.userIdList, body.alarmType);
+      await mapUserToAssetService.updateUserMapping(String(id), assignedUsers, [], [], session);
+      if (Array.isArray(body.alarmType)) {
+        await mapUserToAssetService.updateFlagOnAssetUpdate(String(id), assignedUsers, body.alarmType, session);
+      }
 
       const updated = await AssetModel.findOneAndUpdate(
         { _id: validatedId },
@@ -598,7 +637,12 @@ class AssetService {
         console.error("Endpoint copy failed:", err);
       }
       if (userList.length > 0) {
-        const mappedData = userList.map((u: any) => ({ assetId: savedAsset._id, userId: u, account_id }));
+        const mappedData = userList.map((u: any) => ({
+          assetId: savedAsset._id,
+          userId: u,
+          account_id,
+          notifications: assetNotificationSettingsFromAlarmType(savedAsset.alarmType)
+        }));
         await mapUserToAssetService.createMapUserAssets(mappedData, activeSession);
 
         if (newLocationId) {
