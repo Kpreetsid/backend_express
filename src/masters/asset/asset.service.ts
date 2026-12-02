@@ -21,6 +21,10 @@ import { externalAPI } from '../../configDB';
 import { requireProcessorBaseUrl } from '../../utils/processor-url';
 import { buildChildComponent, componentIdentityForUpdate, deleteConfirmedChild } from './asset-component-management';
 import { getComponentDefinition } from '../../catalog/asset-train-catalog';
+import {
+  assetNotificationSettingsFromAlarmType,
+  emailNotificationPatchFromAlarmType
+} from '../../transaction/mapUserAsset/notifications';
 class AssetService {
   async createChildComponent(rootId: string, body: any, accountId: any, userId: any, token: string) {
     requireProcessorBaseUrl(externalAPI.URL);
@@ -326,6 +330,7 @@ class AssetService {
 
   async createAssetOld(body: any, account_id: any, user_id: any): Promise<any> {
     await subscriptionLimitService.assertCanCreate(account_id, 'asset');
+    await this.validateAssignedUsers(body.userIdList, account_id);
     let assetClass = body.asset_class || 'class_3';
     let topLevelAssetId = body.top_level_asset_id;
 
@@ -341,8 +346,9 @@ class AssetService {
       }
     }
 
+    const { notifications: _notifications, ...assetBody } = body;
     const data: any = new AssetModel({
-      ...body,
+      ...assetBody,
       asset_class: assetClass,
       top_level_asset_id: topLevelAssetId,
       account_id,
@@ -352,6 +358,25 @@ class AssetService {
     return await data.save();
   }
 
+  async validateAssignedUsers(userIdList: any, accountId: any, session?: any): Promise<any[]> {
+    if (!Array.isArray(userIdList) || userIdList.length === 0) {
+      throw Object.assign(new Error('Select at least one user for this asset.'), { status: 400 });
+    }
+    const assignedUserIds = helperService.validateObjectIds(userIdList.join(','));
+    const uniqueAssignedUserIds = Array.from(new Map(assignedUserIds.map(id => [String(id), id])).values());
+    const userCountQuery = UserModel.countDocuments({
+      _id: { $in: uniqueAssignedUserIds },
+      account_id: accountId
+    });
+    const assignedUserCount = session
+      ? await userCountQuery.session(session)
+      : await userCountQuery;
+    if (assignedUserCount !== uniqueAssignedUserIds.length) {
+      throw Object.assign(new Error('All selected users must belong to your account.'), { status: 400 });
+    }
+    return uniqueAssignedUserIds;
+  }
+
   async updateAssetOld(id: any, body: any, user_id: any): Promise<any> {
     return await withTransaction(async (session) => {
       const validatedId = helperService.validateObjectId(String(id));
@@ -359,7 +384,15 @@ class AssetService {
       if (!existingAsset) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
-      body = componentIdentityForUpdate(existingAsset, body);
+      const { notifications: _notifications, ...assetBody } = body;
+      const emailNotificationPatch = assetBody.alarmType === undefined
+        ? undefined
+        : emailNotificationPatchFromAlarmType(assetBody.alarmType);
+      const uniqueSelectedUserIds = await this.validateAssignedUsers(
+        assetBody.userIdList, existingAsset.account_id, session
+      );
+      assetBody.userIdList = uniqueSelectedUserIds.map(String);
+      body = componentIdentityForUpdate(existingAsset, assetBody);
 
       let targetAssetClass = body.asset_class || existingAsset.asset_class || 'class_1';
 
@@ -375,8 +408,14 @@ class AssetService {
         targetAssetClass = body.asset_class;
       }
 
-      await mapUserToAssetService.updateUserMapping(String(id), body.userIdList);
-      await mapUserToAssetService.updateFlagOnAssetUpdate(String(id), body.userIdList, body.alarmType);
+      await mapUserToAssetService.updateUserMapping(String(validatedId), body.userIdList || [], [], [], session);
+      if (emailNotificationPatch) {
+        await MapUserAssetLocationModel.updateMany(
+          { assetId: validatedId, userId: { $in: uniqueSelectedUserIds } },
+          { $set: emailNotificationPatch },
+          { session, runValidators: true }
+        );
+      }
 
       const updated = await AssetModel.findOneAndUpdate(
         { _id: validatedId },
@@ -598,7 +637,12 @@ class AssetService {
         console.error("Endpoint copy failed:", err);
       }
       if (userList.length > 0) {
-        const mappedData = userList.map((u: any) => ({ assetId: savedAsset._id, userId: u, account_id }));
+        const mappedData = userList.map((u: any) => ({
+          assetId: savedAsset._id,
+          userId: u,
+          account_id,
+          notifications: assetNotificationSettingsFromAlarmType(savedAsset.alarmType)
+        }));
         await mapUserToAssetService.createMapUserAssets(mappedData, activeSession);
 
         if (newLocationId) {

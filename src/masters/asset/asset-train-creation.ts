@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { getComponentDefinition, getEquipmentDefinition } from '../../catalog/asset-train-catalog';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 
 // Django's train inventory allows 2,000 assets, including the parent.
 export const MAX_CREATED_COMPONENTS = 1999;
@@ -83,8 +84,9 @@ export function buildAssetTrainCreationPlan(body: any, accountId: any, userId: a
     !['alert', 'danger', 'critical', 'sendMail'].includes(type))) {
     invalid('Invalid alarm types.');
   }
+  const notifications = assetNotificationSettingsFromAlarmType(body.alarmType);
   const rootId = new Types.ObjectId();
-  const { components: _components, ...rootBody } = body;
+  const { components: _components, notifications: _notifications, ...rootBody } = body;
   const root = {
     ...rootBody, _id: rootId, account_id: accountId, createdBy: userId, updatedBy: userId,
     asset_name: body.asset_name.trim(), asset_type: getEquipmentDefinition(body.asset_type)!.asset_type,
@@ -108,8 +110,7 @@ export function buildAssetTrainCreationPlan(body: any, accountId: any, userId: a
   const users = [...new Set<string>(body.userIdList)];
   const mappings = assets.flatMap(asset => users.map(mappedUserId => ({
     account_id: accountId, assetId: asset._id, userId: mappedUserId,
-    alert: body.alarmType.includes('alert'), danger: body.alarmType.includes('danger'),
-    critical: body.alarmType.includes('critical'), sendMail: body.alarmType.includes('sendMail')
+    notifications
   })));
   return {
     assets, mappings,

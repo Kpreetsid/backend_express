@@ -14,7 +14,7 @@ export const getAllowedOrigins = (): string[] => {
   const configured = configuredOrigins();
   if (configured !== undefined) return [...new Set(splitOrigins(configured))];
   if (process.env.NODE_ENV === 'production') return ['https://app.presageinsights.ai'];
-  if (localDevelopment() || process.env.NODE_ENV === 'staging') return ['https://new.presageinsights.ai'];
+  if (localDevelopment() || process.env.NODE_ENV === 'development') return ['https://new.presageinsights.ai'];
   return [];
 };
 

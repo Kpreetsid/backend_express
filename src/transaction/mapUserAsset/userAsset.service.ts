@@ -5,13 +5,6 @@ import { helperService } from "../../utils/helper";
 import { UserModel } from "../../models/user.model";
 
 class MapUserToAssetService {
-  private buildAlarmFlags = (alarmType: string[] = []) => ({
-    alert: alarmType.includes("alert"),
-    danger: alarmType.includes("danger"),
-    critical: alarmType.includes("critical"),
-    sendMail: alarmType.includes("sendMail"),
-  });
-
   getAssetsMappedData = async (userId: any) => {
     return await MapUserAssetLocationModel.find({
       userId: userId,
@@ -19,11 +12,11 @@ class MapUserToAssetService {
     }).lean();
   };
 
-  getDataByAssetId = async (assetId: string) => {
+  getDataByAssetId = async (assetId: string, session?: any) => {
     return await MapUserAssetLocationModel.find({
       assetId: assetId,
       userId: { $exists: true },
-    }).lean();
+    }).lean().session(session);
   };
 
   createMapUserAssets = async (data: any, session?: any): Promise<any> => {
@@ -83,37 +76,6 @@ class MapUserToAssetService {
     return await MapUserAssetLocationModel.aggregate(pipeline);
   };
 
-  updateMappedUserFlags = async (body: any): Promise<any> => {
-    const bulkOps = body.map((doc: any) => {
-      if (
-        !doc._id ||
-        typeof doc.sendMail !== "boolean" ||
-        typeof doc.alert !== "boolean" ||
-        typeof doc.danger !== "boolean" ||
-        typeof doc.critical !== "boolean"
-      ) {
-        throw Object.assign(
-          new Error("Each item must have _id and sendMail (boolean)"),
-          { status: 400 },
-        );
-      }
-      return {
-        updateOne: {
-          filter: { _id: helperService.validateObjectId(String(doc._id)) },
-          update: {
-            $set: {
-              sendMail: doc.sendMail,
-              alert: doc.alert,
-              danger: doc.danger,
-              critical: doc.critical,
-            },
-          },
-        },
-      };
-    });
-    return await MapUserAssetLocationModel.bulkWrite(bulkOps);
-  };
-
   updateAssetsForLocationHierarchy = async (
     locationId: string,
     userIdList: string[],
@@ -130,7 +92,7 @@ class MapUserToAssetService {
   };
 
   updateUserMapping = async (assetId: string, userIdList: any, inheritedAdded: string[] = [], inheritedRemoved: string[] = [], session?: any) => {
-    const assetUserMappings = await this.getDataByAssetId(assetId);
+    const assetUserMappings = await this.getDataByAssetId(assetId, session);
     const existingUsers = assetUserMappings.map((u: any) => String(u.userId));
     const addedUsers = userIdList.filter((id: any) => !existingUsers.includes(id));
     const removedUsers = existingUsers.filter((id: any) => !userIdList.includes(id));
@@ -144,41 +106,10 @@ class MapUserToAssetService {
     }
     const assetChildList = await AssetModel.find({ parent_id: helperService.validateObjectId(assetId) }).select("_id").lean().session(session);
     for (const { _id } of assetChildList) {
-      const childExisting = await this.getDataByAssetId(String(_id));
+      const childExisting = await this.getDataByAssetId(String(_id), session);
       const childUserList = childExisting.map((d: any) => String(d.userId));
       await this.updateUserMapping(String(_id), childUserList, effectiveAdded, effectiveRemoved, session);
     }
-  };
-
-  updateFlagOnAssetUpdate = async (assetId: any, userIdList: string[], alarmType: string[], session?: any) => {
-    if (!userIdList?.length) return { matched: 0, modified: 0 };
-    const assetObjectId = helperService.validateObjectId(assetId);
-    const userObjectIds = helperService.validateObjectIds(userIdList.join(','));
-    const newFlags: any = this.buildAlarmFlags(alarmType);
-    const result: any = await MapUserAssetLocationModel.updateMany(
-      {
-        assetId: assetObjectId,
-        userId: { $in: userObjectIds },
-        $or: [
-          { alert: { $ne: newFlags.alert } },
-          { danger: { $ne: newFlags.danger } },
-          { critical: { $ne: newFlags.critical } },
-          { sendMail: { $ne: newFlags.sendMail } },
-        ]
-      },
-      { $set: newFlags },
-      { session }
-    );
-
-    const assetChildList = await AssetModel.find({ parent_id: assetObjectId }).select("_id").lean().session(session);
-    for (const { _id } of assetChildList) {
-      await this.updateFlagOnAssetUpdate(String(_id), userIdList, alarmType, session);
-    }
-
-    return {
-      matched: result.matchedCount ?? result.n,
-      modified: result.modifiedCount ?? result.nModified
-    };
   };
 
   addChildAssetMapping = async (id: string, userIdList: string[], session?: any) => {

@@ -1,5 +1,5 @@
-import mongoose, { Schema, Document } from 'mongoose';
-import { ObjectId } from 'mongodb';
+import mongoose, { Schema, Document, Types } from 'mongoose';
+
 export const MAP_USER_LOCATION_COLLECTION_NAME = 'location_user_mapping';
 
 export interface INotificationLevel {
@@ -8,49 +8,63 @@ export interface INotificationLevel {
   critical: boolean;
 };
 
-const notificationLevelSchema = new Schema<INotificationLevel>({
-  alert: { type: Boolean, default: false },
-  danger: { type: Boolean, default: false },
-  critical: { type: Boolean, default: false }
-}, { _id: false });
+const notificationLevelSchema = new Schema<INotificationLevel>(
+  {
+    alert: { type: Boolean, default: false },
+    danger: { type: Boolean, default: false },
+    critical: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
+const defaultNotificationLevel = (): INotificationLevel => ({
+  alert: false,
+  danger: false,
+  critical: false,
+});
 
 export interface IMapUserLocation extends Document {
-  account_id?: ObjectId;
-  userId: ObjectId;
-  locationId?: ObjectId;
-  assetId?: ObjectId;
-  sendMail?: boolean;
-  alert?: boolean;
-  danger?: boolean;
-  critical?: boolean;
+  account_id?: Types.ObjectId;
+  userId: Types.ObjectId;
+  locationId?: Types.ObjectId;
+  assetId?: Types.ObjectId;
   notifications: {
     email: INotificationLevel;
     push: INotificationLevel;
     sms: INotificationLevel;
     whatsapp: INotificationLevel;
-  }
+  };
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
-const MapUserLocationSchema = new Schema<IMapUserLocation>({
-  account_id: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountModel' },
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'UserModel', required: true },
-  locationId: { type: mongoose.Schema.Types.ObjectId, ref: 'LocationModel' },
-  assetId: { type: mongoose.Schema.Types.ObjectId, ref: 'AssetModel' },
-  sendMail: { type: Boolean, default: true },
-  alert: { type: Boolean, default: true },
-  danger: { type: Boolean, default: true },
-  critical: { type: Boolean, default: true },
-  notifications: {
-    email: { type: notificationLevelSchema, default: () => ({}) },
-    push: { type: notificationLevelSchema, default: () => ({}) },
-    sms: { type: notificationLevelSchema, default: () => ({}) },
-    whatsapp: { type: notificationLevelSchema, default: () => ({}) }
+const MapUserLocationSchema = new Schema<IMapUserLocation>(
+  {
+    account_id: { type: Schema.Types.ObjectId, ref: 'AccountModel' },
+    userId: { type: Schema.Types.ObjectId, ref: 'UserModel', required: true },
+    locationId: { type: Schema.Types.ObjectId, ref: 'LocationModel' },
+    assetId: { type: Schema.Types.ObjectId, ref: 'AssetModel' },
+    notifications: {
+      type: {
+        email: { type: notificationLevelSchema, default: defaultNotificationLevel },
+        push: { type: notificationLevelSchema, default: defaultNotificationLevel },
+        sms: { type: notificationLevelSchema, default: defaultNotificationLevel },
+        whatsapp: { type: notificationLevelSchema, default: defaultNotificationLevel },
+      },
+      default: () => ({
+        email: defaultNotificationLevel(),
+        push: defaultNotificationLevel(),
+        sms: defaultNotificationLevel(),
+        whatsapp: defaultNotificationLevel(),
+      }),
+    },
+  },
+  {
+    collection: MAP_USER_LOCATION_COLLECTION_NAME,
+    timestamps: true,
+    versionKey: false,
   }
-}, {
-  collection: MAP_USER_LOCATION_COLLECTION_NAME,
-  timestamps: true,
-  versionKey: false
-});
+);
 
 MapUserLocationSchema.index({ userId: 1 });
 MapUserLocationSchema.index({ assetId: 1 });

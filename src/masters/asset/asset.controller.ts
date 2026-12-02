@@ -10,6 +10,7 @@ import { helperService } from '../../utils/helper';
 import { processorAPIService } from '../../api-processor';
 import { applyRoleFilter } from '../../utils/roleFilter';
 import { notificationService } from '../../utils/notification.service';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 import { withTransaction } from "../../utils/transaction.helper";
 import { getComponentDefinition } from '../../catalog/asset-train-catalog';
 
@@ -259,9 +260,10 @@ class AssetController {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       const userToken = get(req, "userToken", {}) as string;
       const { body } = req;
-      if (body.userIdList?.length === 0) {
+      if (!Array.isArray(body.userIdList) || body.userIdList.length === 0) {
         throw Object.assign(new Error("Please select at least one user"), { status: 400 });
       }
+      const notifications = assetNotificationSettingsFromAlarmType(body.alarmType);
       data = await assetService.createAssetOld(body, account_id, user_id);
       if (!data) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
@@ -271,10 +273,7 @@ class AssetController {
           account_id,
           userId: user,
           assetId: data._id,
-          sendMail: body.alarmType.includes("sendMail"),
-          alert: body.alarmType.includes("alert"),
-          danger: body.alarmType.includes("danger"),
-          critical: body.alarmType.includes("critical"),
+          notifications,
         };
       });
       await mapUserToAssetService.createMapUserAssets(assetsMapData);
@@ -310,13 +309,11 @@ class AssetController {
     try {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       const { params: { id }, body } = req;
-      if (body.userIdList?.length === 0) {
-        throw Object.assign(new Error("Please select at least one user"), { status: 400 });
-      }
       const existingData: any = await assetService.getAllAssets({ _id: helperService.validateObjectId(String(id)), account_id, visible: true });
       if (!existingData || existingData.length === 0) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
+      await assetService.validateAssignedUsers(body.userIdList, account_id);
       if (body.locationId !== existingData[0].locationId) {
         await assetService.updateAllChildAssetsLocation(
           helperService.validateObjectId(String(id)), body.locationId, user_id);

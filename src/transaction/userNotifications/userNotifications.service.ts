@@ -28,7 +28,7 @@ export function mappingSummary(mapping: any, asset: any) {
   return {
     mappingId: String(mapping._id),
     asset: assetSummary(asset),
-    notifications: normalizeNotifications(mapping.notifications)
+    notifications: normalizeNotifications(mapping)
   };
 }
 
@@ -48,7 +48,7 @@ export async function getUserNotifications(accountId: string, rawUserId: unknown
     userId,
     assetId: { $in: assets.map((asset: any) => asset._id) },
     ...tenantMapping(accountId)
-  }).select('_id userId assetId account_id notifications').lean();
+  }).select('_id userId assetId account_id notifications sendMail alert danger critical').lean();
 
   const data = mappings
     .filter((mapping: any) => mappingBelongsToTenant(mapping, accountId) && byId.has(String(mapping.assetId)))

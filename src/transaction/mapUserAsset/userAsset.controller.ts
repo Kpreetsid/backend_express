@@ -5,6 +5,8 @@ import { get } from 'lodash';
 import { IUser } from '../../models/user.model';
 import { helperService } from '../../utils/helper';
 import { AssetModel } from '../../models/asset.model';
+import { emailNotificationsFromLegacyFlags } from './notifications';
+import { patchUserNotifications } from '../userNotifications/userNotifications.service';
 
 class MapUserAssetController {
 
@@ -80,15 +82,32 @@ class MapUserAssetController {
     }
   }
 
-  async updateSendMailFlag(req: Request, res: Response, next: NextFunction): Promise<any> {
+  async updateNotifications(req: Request, res: Response, next: NextFunction): Promise<any> {
     try {
       const body = Array.isArray(req.body) ? req.body : (req.body ? [req.body] : []);
-      const validatedBody = body.map((item: any) => ({
-        ...item,
-        _id: helperService.validateObjectId(String(item._id))
-      }));
-      await mapUserToAssetService.updateMappedUserFlags(validatedBody);
-      return res.status(200).json({ status: true, message: 'Asset mail notification settings updated successfully' });
+      if (!body.length) {
+        throw Object.assign(new Error('Provide a nonempty notification update array'), { status: 400 });
+      }
+      const { account_id } = get(req, "user", {}) as IUser;
+      for (const item of body) {
+        if (!item || typeof item !== 'object') {
+          throw Object.assign(new Error('Each notification update must be an object'), { status: 400 });
+        }
+        const mappingId = helperService.validateObjectId(String(item._id));
+        const notifications = Object.prototype.hasOwnProperty.call(item, 'notifications')
+          ? item.notifications
+          : (() => {
+              if (typeof item.sendMail !== 'boolean' ||
+                  typeof item.alert !== 'boolean' ||
+                  typeof item.danger !== 'boolean' ||
+                  typeof item.critical !== 'boolean') {
+                throw Object.assign(new Error('Each item must provide notifications or legacy boolean flags'), { status: 400 });
+              }
+              return { email: emailNotificationsFromLegacyFlags(item) };
+            })();
+        await patchUserNotifications(String(account_id), String(mappingId), { notifications });
+      }
+      return res.status(200).json({ status: true, message: 'Asset notification preferences updated successfully' });
     } catch (error) {
       next(error);
     }
