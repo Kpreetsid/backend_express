@@ -4,13 +4,11 @@ import { createServer, type Server } from 'node:http';
 export interface RuntimeServices {
   connectDatabase(): Promise<void>;
   connectCache(): Promise<void>;
-  initializeChangeStreams(): Promise<void>;
   initializeSocket(server: Server): void;
   initializeScheduler(): Promise<void>;
   initializeConsumers(): Promise<void>;
   stopConsumers(): Promise<void>;
   stopScheduler(): void;
-  stopChangeStreams(): Promise<void>;
   stopSocket(): Promise<void>;
   disconnectCache(): Promise<void>;
   disconnectDatabase(): Promise<void>;
@@ -58,7 +56,6 @@ export const startRuntime = async (
       await Promise.allSettled([
         services.stopConsumers(),
         Promise.resolve().then(() => services.stopScheduler()),
-        services.stopChangeStreams(),
         services.stopSocket(),
       ]);
       await Promise.allSettled([
@@ -79,7 +76,6 @@ export const startRuntime = async (
   try {
     await services.connectDatabase();
     await services.connectCache();
-    await services.initializeChangeStreams();
     services.initializeSocket(server);
     await services.initializeScheduler();
     await services.initializeConsumers();

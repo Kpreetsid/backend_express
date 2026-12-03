@@ -134,10 +134,6 @@ export const redisConfig = {
   sessionEnabled: envBoolean(process.env.REDIS_SESSION_ENABLED, true)
 };
 
-export const cacheConfig = {
-  changeStreamsEnabled: envBoolean(process.env.CACHE_CHANGE_STREAMS_ENABLED, false)
-};
-
 export const mailCredential = {
   host: process.env.MAIL_HOST!,
   port: parseInt(process.env.MAIL_PORT || '587', 10),

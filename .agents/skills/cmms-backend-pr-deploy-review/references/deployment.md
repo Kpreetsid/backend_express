@@ -2,7 +2,7 @@
 
 package.json build removes/recreates dist, compiles and copies assets. It currently invokes undeclared shx through npx; shx was absent locally, so registry access may be required unless tooling is deliberately resolved first. start builds and runs the server; dev starts with a network-bound debugger. Do not run either as a documentation check.
 
-src/server.ts initializes MongoDB, Redis, change streams, sockets, scheduled work and the log consumer. Readiness/startup/shutdown need runtime evidence, not compilation alone.
+src/server.ts initializes MongoDB, Redis, sockets, scheduled work and the log consumer. Readiness/startup/shutdown need runtime evidence, not compilation alone.
 
 .github/workflows/main.yml, appspec.yml and scripts/ own deployment. appspec.yml targets Linux; scripts/start_app.sh runs npm start through PM2. Check actual triggers, paths, config injection and logs before making deployment claims.
 

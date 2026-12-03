@@ -8,7 +8,6 @@ import { connectDB, disconnectDB } from "./core/database/index";
 import { initJobScheduler, stopJobScheduler } from "./core/scheduler/index";
 import { initSocket, stopSocket } from "./core/socket/index";
 import { connectRedis, disconnectRedis } from "./core/cache/redis.client";
-import { initChangeStreams, stopChangeStreams } from "./core/cache/change-stream/index";
 import { UserLogConsumer } from "./core/messaging/index";
 import { startRuntime, type RuntimeServices } from './core/bootstrap/index';
 
@@ -16,13 +15,11 @@ import { startRuntime, type RuntimeServices } from './core/bootstrap/index';
 const runtimeServices: RuntimeServices = {
   connectDatabase: async () => { await connectDB(); },
   connectCache: connectRedis,
-  initializeChangeStreams: async () => initChangeStreams(mongoose.connection),
   initializeSocket: (server) => { initSocket(server); },
   initializeScheduler: initJobScheduler,
   initializeConsumers: async () => { await UserLogConsumer.initialize(); },
   stopConsumers: async () => { await UserLogConsumer.stop(); },
   stopScheduler: stopJobScheduler,
-  stopChangeStreams,
   stopSocket,
   disconnectCache: disconnectRedis,
   disconnectDatabase: disconnectDB,

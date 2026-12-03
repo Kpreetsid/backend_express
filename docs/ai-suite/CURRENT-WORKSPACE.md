@@ -41,7 +41,7 @@ Scripts currently declared: `dev`, `migrate:account-role-menu`, `migrate:sales-l
 
 - The remote secure POST support-login chain is not implemented as described in these checkouts. INTERNAL_APP `src/app/services/api.service.ts` currently calls GET `/api/users/create_external_token/:email`. INTERNAL_API `src/app.js` / `src/cmms/cmms.routes.js` do not mount the documented POST `/api/cmms/support-login` or `/api/service/support-login` flow. An untracked support-login directory does not establish route wiring.
 - CMMS_API `src/user/authentication/authentication.routes.ts` registers GET `/users/create_external_token/:email` and GET `/users/logout`; do not copy the pack's POST descriptions. Trace outer API prefixes and authentication before using either.
-- The local service-protected support issuer is mounted at `/internal/support-login-tokens` in CMMS_API `src/app.ts`, with GET/POST leaf routes under `src/user/support-login/`. Inspect controller/service checks; this is distinct from the legacy external-token route.
+- On feature/pwa, the CMMS_API issuer accepts POST /api/internal/support-login-tokens as an alias for POST /api/users/create_external_token. Both require the same service key and actor checks. Legacy GET issuance is not supported.
 - Local customer email-login routes are in CMMS_API `src/user/email-login/`, registered by `src/nonAuthRoutes.ts`. Keep fragment transport, purpose/account/session checks and safe redirects. A 604800-second TTL is source configuration, not authorization to change product policy.
 - Frontend controls, requested `x-db-type`, model names and downloaded architecture descriptions do not prove server-side authorization. Trace actual middleware and owning connections.
 

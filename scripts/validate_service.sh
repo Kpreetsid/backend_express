@@ -1,22 +1,24 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo "Validating Express application..."
+cd /home/ubuntu/express_cmms
 
-# Wait for application to start
-sleep 5
+# Use the same environment/default port as server.ts. Do not source or print .env.
+port="$(node -e 'require("dotenv").config({quiet:true}); const p = process.env.SERVER_PORT || "3000"; if (!/^\d+$/.test(p) || Number(p) < 1 || Number(p) > 65535) process.exit(1); process.stdout.write(p)')"
 
-# Check if PM2 process is running
-if pm2 list | grep -q "cmms_express.*online"; then
-    echo "✓ Application is running"
-    
-    # Get application details
-    pm2 show cmms_express
-    
-    echo "Validation successful"
-    exit 0
-else
-    echo "✗ Application is not running"
-    pm2 logs cmms_express --lines 50 --nostream
-    exit 1
-fi
+for _ in {1..15}; do
+    pid="$(pm2 pid cmms_express 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
+        for host in 127.0.0.1 '[::1]'; do
+            code="$(curl -sS --noproxy '*' --max-time 1 --output /dev/null --write-out '%{http_code}' "http://$host:$port/health/startup" 2>/dev/null || true)"
+            if [[ "$code" == 200 ]]; then
+                echo "CMMS API startup verified"
+                exit 0
+            fi
+        done
+    fi
+    sleep 1
+done
+
+echo "CMMS API did not return HTTP 200 for its local startup check" >&2
+exit 1

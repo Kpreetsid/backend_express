@@ -22,15 +22,7 @@ jobs:
           aws-region: ap-south-1
 
       - name: Prepare deployment package
-        run: |
-          mkdir -p deployment
-          cp appspec.yml deployment/
-          cp -r scripts deployment/
-          cp -r src deployment/
-          cp package*.json deployment/
-          cp tsconfig.json deployment/
-          cd deployment
-          tar -czf ../express.tar.gz .
+        run: bash scripts/package-deployment.sh express.tar.gz
 
       - name: Upload artifact to S3
         run: |

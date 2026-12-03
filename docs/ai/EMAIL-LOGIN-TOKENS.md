@@ -2,9 +2,9 @@
 
 ## Current local route map
 
-src/nonAuthRoutes.ts calls registerEmailLoginRoutes. src/user/email-login/email-login.routes.ts registers POST /internal/email-login-tokens, GET /users/email-login/, POST /users/email-login/inspect and /exchange, plus authenticated credential listing/revocation. Resolve API aliases through src/app.ts. Internal issuance authorization is in handlers/services; public router registration does not prove unrestricted issuance.
+`src/routes/v1/public.routes.ts` registers the email-link routes from `src/modules/auth/email-login/email-login.routes.ts`. These include `POST /internal/email-login-tokens`, the email-login landing page, inspection/exchange, and authenticated credential management. Resolve API aliases through `src/app.ts`.
 
-src/user/support-login/support-login.routes.ts mounts at /internal/support-login-tokens inside the API router. src/user/authentication/authentication.routes.ts handles /users/external_auth, refresh and me. Keep support/email/password two-step policies distinct. Tests exist beside email/support services; inspect mocks/imports before running them.
+On `feature/pwa`, `POST /internal/support-login-tokens` is the compatibility alias for `POST /users/create_external_token` under each API prefix. Both use the same rate limiter, server-to-server key check, actor/tenant checks, and no-store response handling. Callers must send the existing PWA POST payload, including the browser state challenge, and use the matching state proof when exchanging the one-use grant via `POST /users/external_auth`. This restores the path, not legacy GET issuance or the older token format. `POST /users/logout` remains the only logout mutation. Keep support, email-link, and password two-step credentials distinct.
 
 Current email credentials have a seven-day lifetime (EMAIL_LOGIN_TTL_SECONDS) and exchange updates lastUsedAt/useCount; do not assume one-time consumption. The shared establishExternalSession boundary rejects email, legacy and support session creation with 403/TWO_STEP_PASSWORD_LOGIN_REQUIRED when the current account enables two-step authentication. Preserve this account-policy gate and use the password verification flow in that case. Recheck current source before changing lifetime, reuse or session policy.
 

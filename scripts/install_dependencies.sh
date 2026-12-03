@@ -1,29 +1,23 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 echo "Installing system dependencies..."
 
 # Update package list
 apt-get update -y
 
-# Install Node.js 20 if not already installed
-if ! command -v node &> /dev/null || ! node -v | grep -q "v20"; then
-    echo "Installing Node.js 20..."
-    
-    # Remove old nodejs if exists
-    apt-get remove -y nodejs npm || true
-    
-    # Install Node.js 20.x
-    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+# Install the same Node major used by CI when the host does not already use it.
+if ! command -v node > /dev/null 2>&1 || [[ "$(node -p 'process.versions.node.split(".")[0]')" != 24 ]]; then
+    echo "Installing Node.js 24..."
+    curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
     apt-get install -y nodejs
-    
-    echo "Node.js version installed:"
-    node -v
-    npm -v
-else
-    echo "Node.js 20 is already installed"
-    node -v
 fi
+if [[ "$(node -p 'process.versions.node.split(".")[0]')" != 24 ]]; then
+    echo "Deployment requires Node.js 24 on PATH" >&2
+    exit 1
+fi
+node --version
+npm --version
 
 # Install PM2 globally if not installed
 if ! command -v pm2 &> /dev/null; then

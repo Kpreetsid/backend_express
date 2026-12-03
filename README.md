@@ -13,7 +13,7 @@ src/
   core/                          # Technical infrastructure & runtime platform
     auth/                        # Auth middleware, cookie handling, tokens
     bootstrap/                   # Dependency-aware startup, shutdown, and rollback lifecycle
-    cache/                       # Redis client, controller cache gates, change streams
+    cache/                       # Redis client, controller cache gates and invalidation
     config/                      # Environment configuration & fail-fast schema validation
     database/                    # MongoDB connection pooling & Mongoose plugins
     logger/                      # Centralized structured logging & log queue
@@ -52,7 +52,7 @@ openapi/
 
 The application implements a dependency-aware bootstrap and idempotent shutdown lifecycle (`src/core/bootstrap/runtime.ts`):
 1. **Config Validation**: Validates ports, secrets, and crypto parameters before any network connections.
-2. **Resource Sequencing**: Connects MongoDB (required), Redis (optional), Change Streams, Socket.IO, Schedulers, and Consumers before opening the HTTP port.
+2. **Resource Sequencing**: Connects MongoDB (required), Redis (optional), Socket.IO, Schedulers, and Consumers before opening the HTTP port.
 3. **Rollback**: Automatically cleans up all opened resources if startup fails at any point.
 4. **Graceful Shutdown**: Idempotent shutdown with a 15-second bounded deadline when receiving SIGINT/SIGTERM.
 
@@ -90,18 +90,17 @@ REDIS_ENABLED !== 'false'
 
 If Redis is disabled or unavailable, all operations automatically fall back to durable MongoDB execution.
 
+Successful API writes handled by the controller cache invalidate the relevant account cache tags. Direct MongoDB writes bypass those API hooks; cached responses can remain stale until their TTL expires.
+
 ## Quality Gates & Verification
 
-Run the full enterprise verification pipeline locally before committing or deploying:
+Use Node 24 (see .nvmrc) and a clean checkout:
 
-```powershell
-# Run architecture boundary validation, TypeScript check, and production build
-npm run verify
+~~~powershell
+npm ci --include=dev
+npm run typecheck
+npm test
+npm run build
+~~~
 
-# Run individual quality gates
-npm run check:architecture   # Enforce module boundaries & forbid layer violations
-npm run typecheck            # TypeScript compiler validation (0 errors)
-npm run build                # Compile TypeScript to dist/ and copy assets
-npm start                    # Run the compiled production artifact (node dist/server.js)
-```
-
+These checks do not start the API. See [deployment checks](docs/ai/DEPLOYMENT.md) before staging.

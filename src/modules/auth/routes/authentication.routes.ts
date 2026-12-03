@@ -12,7 +12,14 @@ export default (router: express.Router) => {
     userRouter.post('/two-step/resend', rateLimiter.twoStepSendLimiter, resendTwoStepAuthentication);
     userRouter.post('/login', rateLimiter.authLimiter, authentication);
     userRouter.post('/authenticate', rateLimiter.authLimiter, authenticationToken);
-    userRouter.post('/create_external_token', rateLimiter.authLimiter, requireSupportLoginService, externalToken);
+    const supportGrantHandlers: express.RequestHandler[] = [
+        (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); },
+        rateLimiter.authLimiter,
+        requireSupportLoginService,
+        externalToken
+    ];
+    userRouter.post('/create_external_token', ...supportGrantHandlers);
+    router.post('/internal/support-login-tokens', ...supportGrantHandlers);
     userRouter.post('/external_auth', rateLimiter.authLimiter, authenticationByToken);
     userRouter.post('/refresh', rateLimiter.authLimiter, refreshAccessToken);
     userRouter.post('/updatePassword', rateLimiter.passwordResetValidateLimiter, resetPassword);

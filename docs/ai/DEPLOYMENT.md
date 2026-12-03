@@ -1,11 +1,9 @@
-# Build and deployment boundaries
+# CMMS API build and deployment
 
-package.json build removes/recreates dist, compiles and copies assets. It currently invokes undeclared shx through npx; shx was absent locally, so registry access may be required unless tooling is deliberately resolved first. start builds and runs the server; dev starts with a network-bound debugger. Do not run either as a documentation check.
+Use Node 24 (see .nvmrc). From a fresh checkout, run npm ci --include=dev, npm run typecheck, npm test, then npm run build. Build compiles TypeScript, rewrites import aliases and copies public templates; it does not start the server. Use isolated configuration for tests, not a production .env.
 
-src/server.ts initializes MongoDB, Redis, change streams, sockets, scheduled work and the log consumer. Readiness/startup/shutdown need runtime evidence, not compilation alone.
+The feature/pwa validation workflow runs these checks plus a deployment archive check. It is read-only and cannot deploy. The separate staging-only deployment workflow packages the same allowlist: AppSpec, npm manifests, TypeScript config, scripts and source. Secrets, logs and customer uploads are not packaged.
 
-.github/workflows/main.yml, appspec.yml and scripts/ own deployment. appspec.yml targets Linux; scripts/start_app.sh runs npm start through PM2. Check actual triggers, paths, config injection and logs before making deployment claims.
+On the Linux staging host, the install hook selects Node 24, installs the pinned dependency tree and builds once. PM2 starts dist/server.js. Deployment validation requires an online process and a loopback /health/startup HTTP 200 on the configured server port. This is not a full readiness or integration test. Confirm protected /health/ready, real MongoDB/Redis, SMTP, the processor API and proxy configuration on authorized staging before promotion.
 
-For an authorized deployment change, check runtime/compiler compatibility, test evidence, artifacts, protected config, DB/cache topology, health/readiness, duplicate jobs, monitoring and rollback. Schema/index changes need compatibility and rollback planning.
-
-Do not trigger deployment, change cloud resources, restart PM2, run cleanup scripts, migrate live records, rotate secrets or push/merge as a side effect of local coding/setup. Those actions must be within explicit user scope. Keep .env, logs and customer uploads out of artifacts and guidance.
+Before the first staging rollout, confirm that the Ubuntu host can install Node 24, has curl and can reach the service on loopback. Treat the host runtime as shared infrastructure and verify PM2 and other workloads before upgrading it. Keep a previous compatible artifact for rollback. Local verification does not deploy, restart PM2, install host packages or touch live data.

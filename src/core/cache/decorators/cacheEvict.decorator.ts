@@ -1,9 +1,6 @@
 /**
  * @CacheEvict — Service-level cache invalidation decorator.
  *
- * Used as a fallback for write operations when CDC (Change Streams) is
- * unavailable (e.g., MongoDB standalone without Replica Set).
- *
  * Usage:
  *   class AssetService {
  *     @CacheEvict((args) => [CacheKeys.assetList(args[2]), CacheKeys.asset(args[2], args[0])])

@@ -21,7 +21,7 @@ Customer backend: authentication, accounts/subscriptions/role permissions, asset
 ## High-risk integrations
 
 - CMMS deep links: customer UI email-login inspect/exchange; observed priority TTL is 7 days, product policy must be confirmed.
-- Local service support issuer: GET/POST `/api/internal/support-login-tokens`. The legacy external-token GET under `/api/users/create_external_token/:email` is a separate current route; do not apply the remote POST contract to it.
+- On feature/pwa, the CMMS_API issuer accepts POST /api/internal/support-login-tokens as an alias for POST /api/users/create_external_token. Both require the same service key and actor checks. Legacy GET issuance is not supported.
 - Published knowledge-base PDFs: customer API reads, internal publisher API writes.
 - Account/role updates: enforce backend authorization, company and resource scope on each route, invalidate stale client access.
 

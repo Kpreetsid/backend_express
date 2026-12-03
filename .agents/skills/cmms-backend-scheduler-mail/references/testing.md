@@ -34,7 +34,7 @@ Use affected paths; this example is not a passing-test claim. Prefer targeted te
 
 ## Runtime boundaries
 
-npm start builds then executes dist/server.js. npm run dev starts the server and exposes an inspector on 0.0.0.0:9229. Startup can connect MongoDB/Redis, register change streams/sockets/jobs and run a log consumer. Neither is static verification.
+npm start builds then executes dist/server.js. npm run dev starts the server and exposes an inspector on 0.0.0.0:9229. Startup can connect MongoDB/Redis, register sockets/jobs and run a log consumer. Neither is static verification.
 
 Inspect import-time initialization before testing. Isolate DB/Redis/network/storage, mock mail and freeze time as appropriate. Do not load production secrets or send real messages. Do not blanket-run every test before understanding dependencies.
 

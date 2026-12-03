@@ -15,7 +15,7 @@ ESM JavaScript Express 5 backend. Local `src/app.js` mounts `/api/users`, `/api/
 
 ## Key integrations
 
-- Remote snapshot only: `POST /api/cmms/support-login` -> `SupportLoginService` -> customer CMMS POST grant issuance. This chain is absent from local Internal mounts. The local service issuer in CMMS_API is GET/POST `/api/internal/support-login-tokens`; inspect the current consumer and controller.
+- The Internal backend proxy chain described in the historical snapshot must be verified in the current Internal checkout. On feature/pwa, the CMMS_API issuer accepts POST /api/internal/support-login-tokens as an alias for POST /api/users/create_external_token. Both require the same service key and actor checks. Legacy GET issuance is not supported.
 - Internal knowledge-base publisher performs metadata writes and PDF storage/mirroring with action checks and optimistic revisions; customer reader endpoint exists in `backend_express`.
 - Internal invoice/sales-lead/SAP endpoints have their own validators, permissions and business-state rules.
 

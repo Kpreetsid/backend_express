@@ -6,7 +6,7 @@
 - src/_db/mongoosePlugins.ts installs global id standardization from server startup. Tests importing models directly may not reproduce that setup. Inspect per-schema transforms and aggregate/lean output rather than assuming identical shapes.
 - src/models/plugins/sync-version.plugin.ts maintains sync_version on covered saves/queries. src/utils/sync-concurrency.ts reads If-Match and emits ETag/stale-version errors; concurrent writes still need appropriate atomic predicates.
 - src/utils/transaction.helper.ts is the withTransaction wrapper. On unsupported Mongo topology it can rerun the callback without a session, then remember that mode. Do not promise rollback/atomicity on that path or assume mail/file side effects are retry-safe.
-- Account-sensitive cache/session/change-stream consumers live in src/_cache/. Mutations may need explicit eviction and downstream events as well as model updates.
+- Account-sensitive cache and session consumers live in src/core/cache/. Mutations may need explicit eviction and downstream events as well as model updates.
 
 ## Development rules
 

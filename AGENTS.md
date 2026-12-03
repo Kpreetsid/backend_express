@@ -7,7 +7,7 @@ Resolve code paths and commands in these guides against the CMMS_API root. Scope
 ## Project map
 
 - Local structure inspected on feature/two-step-auth, 2026-11-12; check current HEAD at task start. Historical SHAs are retained in docs/ai provenance. Express 5.3, TypeScript 6, Mongoose 9.11, CommonJS package with NodeNext resolution and strict TypeScript. Confirm versions and branch before work.
-- src/app.ts owns middleware and API mounts; src/nonAuthRoutes.ts registers public user flows; src/server.ts starts the listener and initializes MongoDB, Redis, change streams, Socket.IO, cron and the user-log consumer.
+- src/app.ts owns middleware and API mounts; src/nonAuthRoutes.ts registers public user flows; src/server.ts starts the listener and initializes MongoDB, Redis, Socket.IO, cron and the user-log consumer.
 - Domain modules use routes/controllers/services in src/masters/, src/work/, src/user/, src/reports/ and src/transaction/. Models live in src/models/; shared infrastructure in src/_config/, src/_db/, src/_role/, src/_cache/, src/middlewares/ and src/utils/.
 - Two-step authentication is in src/user/two-step/; email-login and support-login are separate credential flows. See [auth](docs/ai/AUTH-RBAC-SECURITY.md).
 - See [architecture](docs/ai/ARCHITECTURE.md), [API contracts](docs/ai/API-CONTRACTS.md), [data](docs/ai/DATA-MONGOOSE.md), [testing](docs/ai/TESTING.md), and [task template](docs/ai/AGENT-TASK-TEMPLATE.md).

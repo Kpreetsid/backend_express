@@ -13,15 +13,15 @@
 | Login | `POST /users/login` | `cmmsF` session creation |
 | Access refresh | `POST /users/refresh`, `POST /auth/refresh` | Preserve cookies/CSRF contract |
 | Current principal | `GET /users/me` | authenticated user context |
-| Account logout | `GET /users/logout` locally | Remote priority snapshot uses POST; inspect current authentication.routes.ts |
-| Legacy external token | `GET /users/create_external_token/:email` locally | Not the service-protected POST described by the remote snapshot; inspect current route and consumer |
-| Local service support issuer | `GET|POST /internal/support-login-tokens` | Current src/app.ts mount; controller checks the internal service key |
+| Account logout | `POST /users/logout` on `feature/pwa` | No GET logout mutation |
+| Service support issuer | `POST /users/create_external_token` or `POST /internal/support-login-tokens` on `feature/pwa` | Identical service-key and actor checks, payload, and one-use state-bound grant; legacy GET issuance is not supported |
 | External grant exchange | `POST /users/external_auth` | external/support flow |
 | Email-link landing | `GET /users/email-login` | separate long-lived email-link flow |
 | Email inspect/exchange | `POST /users/email-login/inspect`, `POST /users/email-login/exchange` | `cmmsF` email-login screen |
 | Email grant administration | `GET /users/email-login/credentials`, `POST /users/email-login/revoke`, `POST /users/email-login/revoke-user` | authenticated credential management |
 | Internal email-link issuance | `POST /internal/email-login-tokens` | verify issuer authentication and mail path |
 | Domain routes | `/master`, `/work`, `/reports`, `/map`, `/notifications`, `/knowledge-base`, `/upload` | protected under `isAuthenticated` outer mount |
+| Bulk user asset notifications | PATCH or PUT /map/user-notifications | Prefer the collection route. The legacy PATCH /map/user-notifications/:id accepts a bulk mappings array or matching explicit userId; the URI identifies the target user. A notifications-only body on the parameterized route edits a single mapping. |
 | Knowledge base | `GET /knowledge-base/guides`, `GET /knowledge-base/guides/:id/file` | published content only |
 
 ## Internal API (`Internal_ExpressJS`)

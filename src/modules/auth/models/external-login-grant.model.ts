@@ -27,7 +27,7 @@ const externalLoginGrantSchema = new Schema<IExternalLoginGrant>({
   targetUserId: { type: Schema.Types.ObjectId, required: true, index: true },
   purpose: { type: String, enum: ['support.login'], required: true },
   stateHash: { type: String, required: true },
-  expiresAt: { type: Date, required: true, index: true },
+  expiresAt: { type: Date, required: true },
   consumedAt: { type: Date }
 }, {
   collection: EXTERNAL_LOGIN_GRANT_COLLECTION,

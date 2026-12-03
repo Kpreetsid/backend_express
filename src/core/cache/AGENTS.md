@@ -1,5 +1,5 @@
-# Scoped cache, session and change-stream instructions
+# Scoped cache and session instructions
 
-Follow root/src guides. Read src/_config/redis.ts, the relevant key/helper and affected producers/consumers before changing state. Redis may be disabled/unavailable; verify this consumer's actual fallback/invalidation.
+Follow root/src guides. Read src/core/cache/redis.client.ts, the relevant key/helper and affected producers/consumers before changing state. Redis may be disabled/unavailable; verify this consumer's actual fallback/invalidation.
 
-Partition account/user-sensitive cache/session entries; preserve expiry, logout/revocation, permission-version invalidation and safe token hashing. A cache hit must not bypass authorization. Trace changeStream/ and explicit eviction together; model writes do not prove all caches refresh. For streams/consumers inspect shutdown and failure/retry paths. Mock or isolate Redis/Mongo in tests; do not dump credentials, keys or customer payloads.
+Partition account/user-sensitive cache/session entries; preserve expiry, logout/revocation, permission-version invalidation and safe token hashing. A cache hit must not bypass authorization. Trace the affected controller tags and explicit eviction paths; model writes do not prove all caches refresh. Mock or isolate Redis/Mongo in tests; do not dump credentials, keys or customer payloads.

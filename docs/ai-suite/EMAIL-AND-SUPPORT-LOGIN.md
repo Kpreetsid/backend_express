@@ -4,7 +4,7 @@
 
 ## Local support-login routing
 
-The installed Internal frontend currently calls GET `/api/users/create_external_token/:email` directly. CMMS_API separately mounts GET/POST `/api/internal/support-login-tokens`; inspect service-key and actor/account checks there. The Internal backend does not mount the proxy flow described below. Treat that chain as a remote snapshot, not an implemented local integration.
+Older snapshots used a direct GET from the Internal frontend. Verify the actual caller before rollout; the current Internal client was not validated in this API-only change. On feature/pwa, the CMMS_API issuer accepts POST /api/internal/support-login-tokens as an alias for POST /api/users/create_external_token. Both require the same service key and actor checks. Legacy GET issuance is not supported.
 
 ## A. Remote priority support-login snapshot (not mounted locally)
 
