@@ -17,6 +17,22 @@ const mutableObservationValidators = [
     .isString().withMessage('Status must be a string')
     .isIn(OBSERVATION_STATUSES).withMessage('Invalid status')
     .trim(),
+  body('alarmReasons')
+    .optional()
+    .isArray().withMessage('Alarm reasons must be an array')
+    .bail()
+    .custom((reasons: unknown[]) => reasons.every(reason => typeof reason === 'string' && reason.trim().length > 0))
+    .withMessage('Alarm reasons must contain non-empty strings'),
+
+  body('alarmOtherReason')
+    .if((value, { req }) => value !== undefined
+      || (Array.isArray(req.body.alarmReasons) && req.body.alarmReasons.includes('Other (Specify Reason)')))
+    .isString().withMessage('Other alarm reason must be a string')
+    .bail()
+    .trim()
+    .custom((value: string, { req }) => !Array.isArray(req.body.alarmReasons) || !req.body.alarmReasons.includes('Other (Specify Reason)') || value.length > 0)
+    .withMessage('Other alarm reason is required when Other is selected'),
+
   body('faults')
     .optional()
     .isArray({ max: OBSERVATION_LIMITS.faults }).withMessage('Faults must be a bounded array'),

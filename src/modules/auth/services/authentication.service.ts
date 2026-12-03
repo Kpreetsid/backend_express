@@ -1,3 +1,4 @@
+import { twoStepService } from '../two-step/two-step.service';
 import mongoose from "mongoose";
 import { IUser, UserModel, UserLoginPayload } from "@modules/users/models/user.model";
 import { Request, Response, NextFunction } from 'express';
@@ -44,43 +45,7 @@ const persistAccessSession = async (
   });
 };
 
-export const userAuthentication = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
-  try {
-    const sessionStartedAt = Date.now();
-    const restrictedRoles = ['manager', 'employee', 'customer', 'user'];
-    const { username, password } = req.body;
-    if (!username || !password) {
-      throw Object.assign(new Error('Bad request'), { status: 400 });
-    }
-    const match: any = { $or: [{ username: username }, { email: username }], user_status: 'active' };
-    const user: IUser | null = await UserModel.findOne(match).select('+password');
-    if (!user) {
-      throw Object.assign(new Error('User data not found'), { status: 404 });
-    }
-    const accountMatch = { _id: user.account_id };
-    const userAccount: IAccount[] | null = await companyService.getAllCompanies(accountMatch);
-    if (!userAccount || userAccount.length === 0) {
-      throw Object.assign(new Error('User account not found'), { status: 404 });
-    }
-    const isMatch = await passwordService.comparePassword(password, user.password);
-    if (!isMatch) {
-      throw Object.assign(new Error('Invalid credentials'), { status: 401 });
-    }
-    if (!user.isVerified) {
-      throw Object.assign(new Error("Unverified user"), { status: 403 });
-    }
-    const getFirstUser = await UserModel.findOne({ account_id: user.account_id, isFirstUser: true, user_status: 'active' });
-    if (!getFirstUser) {
-      throw Object.assign(new Error('Your account has been locked. Please contact support team.'), { status: 401 });
-    }
-    if (restrictedRoles.includes(user.user_role)) {
-      const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
-      if (!locationList || locationList.length === 0) {
-        throw Object.assign(new Error('User does not have any location'), { status: 401 });
-      }
-    }
-    const { password: _, ...safeUser } = user.toObject();
-    safeUser.id = safeUser._id;
+export async function completePasswordLogin(req: Request, res: Response, user: IUser, sessionStartedAt: number): Promise<void> {
     const token_id = new mongoose.Types.ObjectId();
     const userTokenPayload = { id: String(user._id), username: user.username, companyID: String(user.account_id), jti: String(token_id), sessionStartedAt };
     const token = generateAccessToken(userTokenPayload);
@@ -124,40 +89,9 @@ export const userAuthentication = async (req: Request, res: Response, next: Next
         token
       }
     });
-  } catch (error) {
-    next(error);
-  }
-};
+}
 
-export const userAuthenticationToken = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
-  try {
-    const sessionStartedAt = Date.now();
-    const { username, password } = req.body;
-    if (!username || !password) {
-      throw Object.assign(new Error('Bad request'), { status: 400 });
-    }
-    const match: any = { $or: [{ username: username }, { email: username }], user_status: 'active' };
-    const user: IUser | null = await UserModel.findOne(match).select('+password');
-    if (!user) {
-      throw Object.assign(new Error('User data not found'), { status: 404 });
-    }
-    const accountMatch = { _id: user.account_id };
-    const userAccount: IAccount[] | null = await companyService.getAllCompanies(accountMatch);
-    if (!userAccount || userAccount.length === 0) {
-      throw Object.assign(new Error('User account not found'), { status: 404 });
-    }
-    const isMatch = await passwordService.comparePassword(password, user.password);
-    if (!isMatch) {
-      throw Object.assign(new Error('Invalid credentials'), { status: 401 });
-    }
-    if (user.user_role !== 'admin') {
-      const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
-      if (!locationList || locationList.length === 0) {
-        throw Object.assign(new Error('User does not have any location'), { status: 401 });
-      }
-    }
-    const { password: _, ...safeUser } = user.toObject();
-    safeUser.id = safeUser._id;
+export async function completePasswordAuthenticate(req: Request, res: Response, user: IUser, sessionStartedAt: number): Promise<void> {
     const token_id = new mongoose.Types.ObjectId();
     const userTokenPayload = { id: String(user._id), username: user.username, companyID: String(user.account_id), jti: String(token_id), sessionStartedAt };
     const token = generateAccessToken(userTokenPayload);
@@ -194,6 +128,85 @@ export const userAuthenticationToken = async (req: Request, res: Response, next:
         user_id: user._id
       }
     });
+}
+
+export const userAuthentication = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
+  try {
+    const sessionStartedAt = Date.now();
+    const restrictedRoles = ['manager', 'employee', 'customer', 'user'];
+    const { username, password } = req.body;
+    if (!username || !password) {
+      throw Object.assign(new Error('Bad request'), { status: 400 });
+    }
+    const match: any = { $or: [{ username: username }, { email: username }], user_status: 'active' };
+    const user: IUser | null = await UserModel.findOne(match).select('+password');
+    if (!user) {
+      throw Object.assign(new Error('User data not found'), { status: 404 });
+    }
+    const accountMatch = { _id: user.account_id };
+    const userAccount: IAccount[] | null = await companyService.getAllCompanies(accountMatch);
+    if (!userAccount || userAccount.length === 0) {
+      throw Object.assign(new Error('User account not found'), { status: 404 });
+    }
+    const isMatch = await passwordService.comparePassword(password, user.password);
+    if (!isMatch) {
+      throw Object.assign(new Error('Invalid credentials'), { status: 401 });
+    }
+    if (!user.isVerified) {
+      throw Object.assign(new Error("Unverified user"), { status: 403 });
+    }
+    const getFirstUser = await UserModel.findOne({ account_id: user.account_id, isFirstUser: true, user_status: 'active' });
+    if (!getFirstUser) {
+      throw Object.assign(new Error('Your account has been locked. Please contact support team.'), { status: 401 });
+    }
+    if (restrictedRoles.includes(user.user_role)) {
+      const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
+      if (!locationList || locationList.length === 0) {
+        throw Object.assign(new Error('User does not have any location'), { status: 401 });
+      }
+    }
+    if (userAccount[0].two_step_auth_enabled === true) {
+      const data = await twoStepService.issue(user, userAccount[0], 'login', sessionStartedAt);
+      return res.status(202).json({ status: true, message: 'Email verification required', data });
+    }
+    return await completePasswordLogin(req, res, user, sessionStartedAt);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const userAuthenticationToken = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
+  try {
+    const sessionStartedAt = Date.now();
+    const { username, password } = req.body;
+    if (!username || !password) {
+      throw Object.assign(new Error('Bad request'), { status: 400 });
+    }
+    const match: any = { $or: [{ username: username }, { email: username }], user_status: 'active' };
+    const user: IUser | null = await UserModel.findOne(match).select('+password');
+    if (!user) {
+      throw Object.assign(new Error('User data not found'), { status: 404 });
+    }
+    const accountMatch = { _id: user.account_id };
+    const userAccount: IAccount[] | null = await companyService.getAllCompanies(accountMatch);
+    if (!userAccount || userAccount.length === 0) {
+      throw Object.assign(new Error('User account not found'), { status: 404 });
+    }
+    const isMatch = await passwordService.comparePassword(password, user.password);
+    if (!isMatch) {
+      throw Object.assign(new Error('Invalid credentials'), { status: 401 });
+    }
+    if (user.user_role !== 'admin') {
+      const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
+      if (!locationList || locationList.length === 0) {
+        throw Object.assign(new Error('User does not have any location'), { status: 401 });
+      }
+    }
+    if (userAccount[0].two_step_auth_enabled === true) {
+      const data = await twoStepService.issue(user, userAccount[0], 'authenticate', sessionStartedAt);
+      return res.status(202).json({ status: true, message: 'Email verification required', data });
+    }
+    return await completePasswordAuthenticate(req, res, user, sessionStartedAt);
   } catch (error) {
     next(error);
   }
@@ -283,6 +296,10 @@ export const userAuthenticationByToken = async (req: Request, res: Response, nex
     if (!await rolesService.verifyUserRole(String(userDetails._id), String(userDetails.account_id))) {
       await rolesService.createUserRole(userDetails.user_role, userDetails);
     }
+    if (accountDetails[0].two_step_auth_enabled === true) {
+      throw Object.assign(new Error('Sign in with your password and email verification code.'),
+        { status: 403, code: 'TWO_STEP_PASSWORD_LOGIN_REQUIRED' });
+    }
     const token_id = new mongoose.Types.ObjectId();
     const userTokenPayload: UserLoginPayload = { id: String(userDetails._id), username: userDetails.username, companyID: String(userDetails.account_id), jti: String(token_id) };
     const newToken = generateAccessToken(userTokenPayload);
@@ -343,6 +360,10 @@ export const establishExternalSession = async (req: Request, res: Response, next
     if (!accountDetails || accountDetails.length === 0) {
       throw Object.assign(new Error('User account not found'), { status: 404 });
     }
+    if (accountDetails[0].two_step_auth_enabled === true) {
+      throw Object.assign(new Error('Sign in with your password and email verification code.'),
+        { status: 403, code: 'TWO_STEP_PASSWORD_LOGIN_REQUIRED' });
+    }
     if (!await rolesService.verifyUserRole(String(userDetails._id), String(userDetails.account_id))) {
       await rolesService.createUserRole(userDetails.user_role, userDetails);
     }
@@ -360,12 +381,12 @@ export const establishExternalSession = async (req: Request, res: Response, next
       account_id: userDetails.account_id,
       principalType: 'user',
       isExternal: false,
-      isInternal: true,
+      isInternal: false,
       ttl: ttlSeconds,
       expiresAt: new Date(Date.now() + ttlSeconds * 1000)
     });
     await userTokenData.save();
-    await persistAccessSession(newToken, token_id, userDetails, accessTtlSeconds, expiresAt, { isExternal: false, isInternal: true });
+    await persistAccessSession(newToken, token_id, userDetails, accessTtlSeconds, expiresAt, { isExternal: false, isInternal: false });
     await refreshTokenService.issueForUser(req, res, userDetails, token_id);
     const safeRedirectPath = decoded.redirectPath;
     const analysisFeature = await analysisFeatureService.getFeatureData({ account_id: userDetails.account_id });
@@ -386,7 +407,7 @@ export const establishExternalSession = async (req: Request, res: Response, next
         token_id,
         token: newToken,
         isExternal: false,
-        isInternal: true,
+        isInternal: false,
         redirectPath: safeRedirectPath,
         analysisFeature
       }

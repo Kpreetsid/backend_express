@@ -35,7 +35,7 @@ class LocationReportController {
       }
       const validatedLocationId = helperService.validateObjectId(String(location_id));
       await assertLocationAccess(user, validatedLocationId);
-      const data = await locationReportService.createLocationReport(String(validatedLocationId), user);
+      const data = await locationReportService.createLocationReport(String(validatedLocationId), user, String(get(req, 'userToken', '')));
       if (!data) {
         throw Object.assign(new Error('Report not found'), { status: 404 });
       }

@@ -1,3 +1,4 @@
+import { normalizeMappingNotifications } from '@modules/mappings/services/asset-notifications';
 import { Types } from 'mongoose';
 import { getComponentDefinition } from '@modules/assets/catalog/asset-train-catalog';
 
@@ -28,6 +29,7 @@ export function buildChildComponent(root: any, body: any, accountId: any, userId
   const users = new Map(mappings.filter(row => row.userId).map(row => [String(row.userId), row]));
   const childMappings = [...users.values()].map(row => ({
     account_id: accountId, assetId: id, userId: row.userId,
+    notifications: normalizeMappingNotifications(row),
     alert: !!row.alert, danger: !!row.danger, critical: !!row.critical, sendMail: !!row.sendMail
   }));
   return { asset, mappings: childMappings };

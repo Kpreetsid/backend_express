@@ -1,3 +1,4 @@
+import { processorAPIService } from '@modules/assets/services/processor-api.service';
 import { AssetModel } from '@modules/assets/models/asset.model';
 import { ReportAssetModel } from '@modules/reports/models/assetReport.model';
 import { LocationModel } from '@modules/locations/models/location.model';
@@ -71,7 +72,7 @@ class LocationReportService {
     return result;
   }
 
-  async createLocationReport(locationId: string, user: any): Promise<any> {
+  async createLocationReport(locationId: string, user: any, token = ''): Promise<any> {
     const rootLocation = await LocationModel.findOne({
       _id: locationId,
       account_id: user.account_id,
@@ -139,10 +140,14 @@ class LocationReportService {
     const assetFaultSummaryData = this.emptyFaultSummary();
     const subLocationMap: Record<string, any> = {};
 
-    validReports.forEach((report: any) => {
+    const healthFlags = new Map([['Critical', '1'], ['Danger', '2'], ['Alert', '3'], ['Healthy', '4'], ['Not Defined', '5']]);
+    for (const report of validReports) {
       const reportLocationId = String(report.locationId._id || report.locationId.id || '');
-      if (!reportLocationId) return;
-      const health = String(report.EquipmentHealth || '1');
+      if (!reportLocationId) continue;
+      const history = token ? await processorAPIService.getSingleAssetHealthHistory(
+        String(report.top_level_asset_id), token, user._id
+      ).catch(() => undefined) : undefined;
+      const health = healthFlags.get(history?.data?.assetHealth) || String(report.EquipmentHealth || '5');
       const faults = Array.isArray(report.faultData) ? report.faultData : [];
       this.incrementCondition(assetConditionSummaryData, health);
       this.incrementFaults(assetFaultSummaryData, faults);
@@ -169,7 +174,7 @@ class LocationReportService {
           : this.getAssetHealthHistory(),
         dummyList: this.getDummyMonthList().map((month: any) => ({ ...month, status: '1' }))
       });
-    });
+    }
 
     for (const location of Object.values(subLocationMap)) {
       const conditionSummary = this.emptyConditionSummary();

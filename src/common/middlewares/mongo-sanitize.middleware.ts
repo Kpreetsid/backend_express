@@ -1,8 +1,14 @@
 import { NextFunction, Request, RequestHandler, Response } from 'express';
 
-const sanitizeValue = (value: unknown): unknown => {
+// A boolean only: strict consumers can reject removed keys without retaining
+// the original payload. Existing consumers keep the same sanitized values.
+const bodyKeysRemoved = Symbol('bodyKeysRemoved');
+type SanitizedRequest = Request & { [bodyKeysRemoved]?: boolean };
+export const hasSanitizedBodyKeys = (req: Request): boolean => (req as SanitizedRequest)[bodyKeysRemoved] === true;
+
+const sanitizeValue = (value: unknown, onRemovedKey: () => void): unknown => {
   if (Array.isArray(value)) {
-    return value.map(sanitizeValue);
+    return value.map(item => sanitizeValue(item, onRemovedKey));
   }
 
   if (!value || typeof value !== 'object') {
@@ -13,10 +19,11 @@ const sanitizeValue = (value: unknown): unknown => {
   const sanitized: Record<string, unknown> = {};
 
   for (const [key, nestedValue] of Object.entries(source)) {
-    if (key.startsWith('$') || key.includes('.')) {
+    if (key === '__proto__' || key.startsWith('$') || key.includes('.')) {
+      onRemovedKey();
       continue;
     }
-    sanitized[key] = sanitizeValue(nestedValue);
+    sanitized[key] = sanitizeValue(nestedValue, onRemovedKey);
   }
 
   return sanitized;
@@ -27,7 +34,9 @@ const sanitizeRequestProperty = (req: Request, property: 'body' | 'params' | 'qu
   if (!currentValue) return;
 
   Object.defineProperty(req, property, {
-    value: sanitizeValue(currentValue),
+    value: sanitizeValue(currentValue, () => {
+      if (property === 'body') (req as SanitizedRequest)[bodyKeysRemoved] = true;
+    }),
     configurable: true,
     enumerable: true,
     writable: true

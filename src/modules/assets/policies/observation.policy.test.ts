@@ -27,3 +27,12 @@ test('alarm observation sanitization rejects nonboolean alarm states', () => {
 test('omitted alarm state stays absent for legacy observation requests', () => {
   assert.equal(Object.hasOwn(sanitizeObservationCreatePayload(payload, accountId), 'alarmStatus'), false);
 });
+
+test('alarm reasons survive sanitization and Other requires a short description', () => {
+  const alarmReasons = ['Other (Specify Reason)'];
+  const result = sanitizeObservationCreatePayload({ ...payload, alarmReasons, alarmOtherReason: '  Corrosion  ' }, accountId);
+  assert.deepEqual(result.alarmReasons, alarmReasons);
+  assert.equal(result.alarmOtherReason, 'Corrosion');
+  assert.throws(() => sanitizeObservationCreatePayload({ ...payload, alarmReasons }, accountId), { status: 400 });
+  assert.throws(() => sanitizeObservationCreatePayload({ ...payload, alarmReasons: [7] }, accountId), { status: 400 });
+});

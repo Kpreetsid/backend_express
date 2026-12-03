@@ -1,3 +1,4 @@
+import { userProfileController } from '../controllers/user-profile.controller';
 import express from 'express';
 import { userController } from '@modules/users/controllers/user.controller';
 import rolesRoutes from './roles.routes';
@@ -17,6 +18,7 @@ export default (router: express.Router) => {
     userRouter.post('/', hasRolePermission('users', 'add'), userValidator, validate, userController.createUser);
     userRouter.post('/change-password', userController.updatePasswordUser);
     userRouter.put('/:id', hasRolePermission('users', 'edit'), validateParamId, userUpdateValidator, validate, userController.updateUser);
+    userRouter.patch('/profile', userProfileController.updateProfile);
     userRouter.patch('/:id', hasRolePermission('users', 'edit'), validateParamId, userUpdateValidator, validate, userController.updateUser);
     userRouter.delete('/:id', hasRolePermission('users', 'delete'), validateParamId, userController.removeUser);
     router.use('/users', userRouter);

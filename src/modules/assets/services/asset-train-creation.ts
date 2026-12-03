@@ -1,3 +1,4 @@
+import { assetNotificationSettingsFromAlarmType } from '@modules/mappings/services/asset-notifications';
 import { Types } from 'mongoose';
 import { getComponentDefinition, getEquipmentDefinition } from '@modules/assets/catalog/asset-train-catalog';
 
@@ -108,6 +109,7 @@ export function buildAssetTrainCreationPlan(body: any, accountId: any, userId: a
   const users = [...new Set<string>(body.userIdList)];
   const mappings = assets.flatMap(asset => users.map(mappedUserId => ({
     account_id: accountId, assetId: asset._id, userId: mappedUserId,
+    notifications: assetNotificationSettingsFromAlarmType(body.alarmType),
     alert: body.alarmType.includes('alert'), danger: body.alarmType.includes('danger'),
     critical: body.alarmType.includes('critical'), sendMail: body.alarmType.includes('sendMail')
   })));

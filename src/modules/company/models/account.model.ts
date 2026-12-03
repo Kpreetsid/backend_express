@@ -32,6 +32,11 @@ export interface IAccount extends Document {
   user_limit?: number;
   location_limit?: number;
   asset_limit?: number;
+  sensor_uptime_email_mapping?: mongoose.Types.ObjectId;
+  two_step_auth_enabled?: boolean;
+  two_step_auth_revision?: number;
+  two_step_auth_updated_by?: mongoose.Types.ObjectId;
+  two_step_auth_updated_at?: Date;
   account_status: string;
   visible: boolean;
 }
@@ -74,6 +79,12 @@ const accountSchema = new Schema<IAccount>(
     user_limit: { type: Number, min: 0, default: 0 },
     location_limit: { type: Number, min: 0, default: 0 },
     asset_limit: { type: Number, min: 0, default: 0 },
+    // Optional until recipients are first saved; existing accounts need no backfill.
+    sensor_uptime_email_mapping: { type: Schema.Types.ObjectId, ref: 'Schema_SensorUptimeEmailRecipients' },
+    two_step_auth_enabled: { type: Boolean, default: false },
+    two_step_auth_revision: { type: Number, default: 0, min: 0 },
+    two_step_auth_updated_by: { type: mongoose.Schema.Types.ObjectId },
+    two_step_auth_updated_at: { type: Date },
     account_status: { type: String, trim: true, enum: STATUS_ENUM, default: STATUS_ENUM[0] },
     visible: { type: Boolean, required: true, default: true }
   },
@@ -85,3 +96,39 @@ const accountSchema = new Schema<IAccount>(
 );
 
 export const AccountModel = mongoose.model<IAccount>('Schema_Account', accountSchema);
+
+export interface SensorRecipientUserDetail {
+  user_id: mongoose.Types.ObjectId;
+  firstName: string;
+  lastName: string;
+  email: string;
+  user_role: string;
+  user_status: string;
+}
+
+export interface ISensorUptimeEmailRecipients extends Document {
+  account_id: mongoose.Types.ObjectId;
+  usersDetail: SensorRecipientUserDetail[];
+}
+
+const sensorRecipientUserSchema = new Schema<SensorRecipientUserDetail>({
+  user_id: { type: Schema.Types.ObjectId, ref: 'Schema_User', required: true },
+  firstName: { type: String, trim: true, default: '' },
+  lastName: { type: String, trim: true, default: '' },
+  email: { type: String, trim: true, lowercase: true, required: true },
+  user_role: { type: String, trim: true, default: '' },
+  user_status: { type: String, enum: ['active', 'inactive', ''], default: '' }
+}, { _id: false });
+
+// Reuse the account ID so concurrent first saves and retries share one mapping.
+const sensorUptimeEmailRecipientsSchema = new Schema<ISensorUptimeEmailRecipients>({
+  account_id: { type: Schema.Types.ObjectId, ref: 'Schema_Account', required: true, unique: true, immutable: true },
+  usersDetail: {
+    type: [sensorRecipientUserSchema], default: [],
+    validate: { validator: (users: SensorRecipientUserDetail[]) => users.length <= 500, message: 'At most 500 users are allowed' }
+  }
+}, { collection: 'sensor_uptime_email_recipients', timestamps: true, versionKey: false });
+
+export const SensorUptimeEmailRecipientsModel = mongoose.model<ISensorUptimeEmailRecipients>(
+  'Schema_SensorUptimeEmailRecipients', sensorUptimeEmailRecipientsSchema
+);

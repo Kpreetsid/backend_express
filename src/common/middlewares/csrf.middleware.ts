@@ -5,24 +5,32 @@ import { cookieService } from '@common/utils/cookie.helper';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-const EXCLUDED_PATHS = [
-  '/api/users/login',
-  '/api/users/authenticate',
-  '/api/users/external_auth',
-  '/api/users/updatePassword',
-  '/api/registration',
-  '/api/reset-password'
-];
+const EXCLUDED_PATHS = new Set([
+  '/users/login',
+  '/users/authenticate',
+  '/users/two-step/verify',
+  '/users/two-step/resend',
+  '/users/external_auth',
+  '/users/email-login/inspect',
+  '/users/email-login/exchange',
+  '/users/updatepassword',
+  '/registration',
+  '/registration/sendemail',
+  '/registration/verifyotp',
+  '/reset-password/send-verification-email',
+  '/reset-password/verify-otp',
+  '/reset-password/change-password'
+]);
 
 /**
  * Exempt only exact known routes, not arbitrary URLs whose query parameters
  * or suffixes contain a public endpoint name.
  */
 export const isCsrfExemptRequestPath = (rawPath: string): boolean => {
-  const path = String(rawPath || '').split('?')[0].replace(new RegExp('/+$'), '').toLowerCase();
-  const prefix = path.indexOf('/api/');
-  const scoped = prefix >= 0 ? path.slice(prefix).replace(new RegExp('^/api/v[0-9]+/'), '/api/') : path;
-  return EXCLUDED_PATHS.some((excluded) => scoped === excluded.toLowerCase());
+  const path = String(rawPath || '').split('?')[0].replace(/\/$/, '').toLowerCase();
+  const base = (process.env.API_BASE_PATH || '/cmms_express').toLowerCase();
+  const mounts = ['/api/v1', '/api', base + '/api/v1', base + '/api'];
+  return mounts.some(mount => path.startsWith(mount + '/') && EXCLUDED_PATHS.has(path.slice(mount.length)));
 };
 const isExcludedPath = (req: Request): boolean =>
   isCsrfExemptRequestPath(req.originalUrl || req.path || '');

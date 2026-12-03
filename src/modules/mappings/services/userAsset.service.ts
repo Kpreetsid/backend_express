@@ -1,3 +1,4 @@
+import { assetNotificationSettingsFromAlarmType, emailNotificationPatchFromAlarmType, emailNotificationsFromLegacyFlags } from './asset-notifications';
 import { MapUserAssetLocationModel } from "../models/mapUserLocation.model";
 import { LocationModel } from "../../locations/models/location.model";
 import { AssetModel } from "../../assets/models/asset.model";
@@ -27,7 +28,21 @@ class MapUserToAssetService {
   };
 
   createMapUserAssets = async (data: any, session?: any): Promise<any> => {
-    return await MapUserAssetLocationModel.insertMany(data, { session });
+    const assetsNeedingDefaults = data.filter((mapping: any) => mapping.assetId && mapping.notifications == null);
+    const assets = assetsNeedingDefaults.length
+      ? await AssetModel.find({ _id: { $in: assetsNeedingDefaults.map((mapping: any) => mapping.assetId) } })
+        .select('_id alarmType').lean().session(session)
+      : [];
+    const assetsById = new Map(assets.map((asset: any) => [String(asset._id), asset]));
+    const mappings = data.map((mapping: any) => {
+      if (!mapping.assetId || mapping.notifications != null) return mapping;
+      const asset = assetsById.get(String(mapping.assetId));
+      return {
+        ...mapping,
+        notifications: assetNotificationSettingsFromAlarmType(asset?.alarmType)
+      };
+    });
+    return await MapUserAssetLocationModel.insertMany(mappings, { session });
   };
 
   assertMappingsBelongToAccount = async (mappings: any[], accountId: any): Promise<void> => {
@@ -151,6 +166,7 @@ class MapUserToAssetService {
           },
           update: {
             $set: {
+              'notifications.email': emailNotificationsFromLegacyFlags(doc),
               sendMail: doc.sendMail,
               alert: doc.alert,
               danger: doc.danger,
@@ -213,9 +229,10 @@ class MapUserToAssetService {
           { danger: { $ne: newFlags.danger } },
           { critical: { $ne: newFlags.critical } },
           { sendMail: { $ne: newFlags.sendMail } },
+          ...Object.entries(emailNotificationPatchFromAlarmType(alarmType)).map(([key, value]) => ({ [key]: { $ne: value } })),
         ]
       },
-      { $set: newFlags },
+      { $set: { ...newFlags, ...emailNotificationPatchFromAlarmType(alarmType) } },
       { session }
     );
 
@@ -240,7 +257,7 @@ class MapUserToAssetService {
       };
       return mapData;
     });
-    await MapUserAssetLocationModel.insertMany(queryArray, { session });
+    await this.createMapUserAssets(queryArray, session);
   }
 
   removeChildAssetMapping = async (id: string, userIdList: string[], session?: any) => {
@@ -292,7 +309,7 @@ export const updateLocationAssetMapping = async (locationId: string, userIdList:
     const assetRemoved = effectiveRemoved.filter(id => assetUsers.includes(id));
     if (assetAdded.length) {
       const assetAddedIds = helperService.validateObjectIds(assetAdded.join(','));
-      await MapUserAssetLocationModel.insertMany(assetAddedIds.map(userId => ({ assetId, userId: userId })), { ordered: false, session });
+      await mapUserToAssetService.createMapUserAssets(assetAddedIds.map(userId => ({ assetId, userId })), session);
     }
     if (assetRemoved.length) {
       const assetRemovedIds = helperService.validateObjectIds(assetRemoved.join(','));

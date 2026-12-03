@@ -246,8 +246,26 @@ class AssetService {
     return rootNodes.map((root) => attachChildren(root));
   };
 
-  async updateAssetImageById(id: any, image_path: string, user_id: any) {
-    return await AssetModel.findOneAndUpdate({ _id: id }, { image_path: image_path, updatedBy: user_id }, { returnDocument: 'after' });
+  async updateAssetImageById(
+    id: any,
+    payload: { image_path?: string; images?: object[] },
+    user_id: any,
+    account_id: any,
+  ) {
+    const update: any = { $set: { updatedBy: user_id } };
+    if (payload.image_path !== undefined) {
+      update.$set.image_path = payload.image_path;
+    }
+    if (payload.images?.length) {
+      // The caller sends only newly uploaded attachments. Append atomically so
+      // simultaneous uploads do not overwrite one another's attachments.
+      update.$push = { images: { $each: payload.images } };
+    }
+    return await AssetModel.findOneAndUpdate(
+      { _id: id, account_id, visible: true },
+      update,
+      { returnDocument: 'after', runValidators: true },
+    );
   }
 
   async removeById(match: any, userID: any, confirmedIds?: string[]) {
@@ -344,7 +362,7 @@ class AssetService {
       .lean();
   }
 
-  async updateAssetOld(id: any, body: any, user_id: any, account_id?: any): Promise<any> {
+  async updateAssetOld(id: any, body: any, user_id: any, account_id: any): Promise<any> {
     return await withTransaction(async (session) => {
       const validatedId = helperService.validateObjectId(String(id));
       const matchQuery: any = { _id: validatedId, visible: true };
@@ -360,7 +378,7 @@ class AssetService {
       // If the asset is a child asset (has parent_id), inherit asset_class from parent
       const parentId = body.parent_id || existingAsset.parent_id;
       if (parentId) {
-        const parentAsset: any = await AssetModel.findById(helperService.validateObjectId(String(parentId))).session(session).lean();
+        const parentAsset: any = await AssetModel.findOne({ _id: helperService.validateObjectId(String(parentId)), account_id, visible: true }).session(session).lean();
         if (parentAsset && parentAsset.asset_class) {
           targetAssetClass = parentAsset.asset_class;
           body.asset_class = targetAssetClass;
@@ -370,7 +388,9 @@ class AssetService {
       }
 
       await mapUserToAssetService.updateUserMapping(String(id), body.userIdList, [], [], session);
-      await mapUserToAssetService.updateFlagOnAssetUpdate(String(id), body.userIdList, body.alarmType, session);
+      if (Array.isArray(body.alarmType) && JSON.stringify(body.alarmType) !== JSON.stringify(existingAsset.alarmType || [])) {
+        await mapUserToAssetService.updateFlagOnAssetUpdate(String(id), body.userIdList, body.alarmType, session);
+      }
 
       const updated = await AssetModel.findOneAndUpdate(
         matchQuery,

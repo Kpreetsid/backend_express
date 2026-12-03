@@ -31,14 +31,16 @@ export interface SanitizedObservationCreatePayload {
   report_id?: string;
   alarmId?: number;
   alarmStatus?: boolean;
+  alarmReasons?: string[];
+  alarmOtherReason?: string;
 }
 
 export type SanitizedObservationUpdatePayload = Pick<
   SanitizedObservationCreatePayload,
-  'observation' | 'recommendation' | 'status' | 'faults' | 'files'
+  'observation' | 'recommendation' | 'status' | 'faults' | 'files' | 'alarmReasons' | 'alarmOtherReason'
 >;
 
-const UPDATE_FIELDS = ['observation', 'recommendation', 'status', 'faults', 'files'] as const;
+const UPDATE_FIELDS = ['observation', 'recommendation', 'status', 'faults', 'files', 'alarmReasons', 'alarmOtherReason'] as const;
 const MIME_BY_EXTENSION: Readonly<Record<string, SanitizedObservationFile['type']>> = Object.freeze({
   '.jpeg': 'image/jpeg',
   '.jpg': 'image/jpeg',
@@ -70,7 +72,7 @@ export function sanitizeObservationCreatePayload(
     if (typeof body.alarmStatus !== 'boolean') throw badRequest('Alarm status must be a boolean');
     payload.alarmStatus = body.alarmStatus;
   }
-  return payload;
+  return { ...payload, ...sanitizeAlarmReasons(body) };
 }
 
 export function sanitizeObservationUpdatePayload(
@@ -88,7 +90,25 @@ export function sanitizeObservationUpdatePayload(
     recommendation: sanitizeRichText(body.recommendation, 'Recommendation'),
     status: enumValue(body.status, OBSERVATION_STATUSES, 'Status'),
     faults: stringArray(body.faults, 'Faults', OBSERVATION_LIMITS.faults, OBSERVATION_LIMITS.faultLength),
-    files: sanitizeObservationFiles(body.files, accountId, existingFiles)
+    files: sanitizeObservationFiles(body.files, accountId, existingFiles),
+    ...sanitizeAlarmReasons(body)
+  };
+}
+
+function sanitizeAlarmReasons(body: Record<string, unknown>) {
+  const alarmReasons = body.alarmReasons === undefined
+    ? undefined : stringArray(body.alarmReasons, 'Alarm reasons', 25, 200);
+  const alarmOtherReason = body.alarmOtherReason === undefined
+    ? undefined : typeof body.alarmOtherReason === 'string' ? body.alarmOtherReason.trim() : null;
+  if (alarmOtherReason === null || (alarmOtherReason?.length ?? 0) > 1000) {
+    throw badRequest('Other alarm reason must be a string of at most 1000 characters');
+  }
+  if (alarmReasons?.includes('Other (Specify Reason)') && !alarmOtherReason) {
+    throw badRequest('Other alarm reason is required when Other is selected');
+  }
+  return {
+    ...(alarmReasons === undefined ? {} : { alarmReasons }),
+    ...(alarmOtherReason === undefined ? {} : { alarmOtherReason })
   };
 }
 

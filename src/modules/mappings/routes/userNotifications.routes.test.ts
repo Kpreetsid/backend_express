@@ -13,13 +13,13 @@ const foreignId = '64a000000000000000000005';
 const parentId = '64a000000000000000000006';
 const query = (value: any) => ({ select() { return this; }, lean: async () => value });
 
-test('new mappings default every channel severity to false without changing legacy flags', () => {
+test('new mappings default every channel severity to false without legacy flags', () => {
   const mapping = new MapUserAssetLocationModel({ userId: new Types.ObjectId() }).toObject();
   for (const channel of ['email', 'push', 'sms', 'whatsapp']) {
     assert.deepEqual((mapping.notifications as any)?.[channel], { alert: false, danger: false, critical: false });
   }
-  assert.equal(mapping.sendMail, true);
-  assert.equal(mapping.alert, true);
+  assert.equal(mapping.sendMail, undefined);
+  assert.equal(mapping.alert, undefined);
 });
 
 test('notification patches accept only known nonempty boolean leaves', () => {
@@ -37,9 +37,9 @@ test('notification patches accept only known nonempty boolean leaves', () => {
   }
 });
 
-test('legacy normalization ignores legacy mail flags and returns exactly twelve booleans', () => {
-  const { normalizeNotifications } = require('./userNotifications.routes');
-  const value = normalizeNotifications({ email: { alert: true, danger: 'true' }, push: null });
+test('notification normalization falls back to legacy email flags only for missing leaves', () => {
+  const { normalizeMappingNotifications } = require('../services/asset-notifications');
+  const value = normalizeMappingNotifications({ sendMail: true, alert: true, notifications: { email: { danger: false } } });
   assert.equal(value.email.alert, true);
   assert.equal(value.email.danger, false);
   assert.equal(Object.values(value).flatMap(levels => Object.values(levels as object)).length, 12);
@@ -64,7 +64,7 @@ test('GET returns only tenant asset assignments with hierarchy context and norma
   const result = await getUserNotifications(accountId, userId);
   assert.equal(result.data.length, 1);
   assert.deepEqual(result.data[0].asset, { id: assetId, name: 'Motor', parentId });
-  assert.equal(result.data[0].notifications.email.alert, false);
+  assert.equal(result.data[0].notifications.email.alert, true);
   assert.deepEqual(result.data[0].assetAncestors, [{ id: parentId, name: 'Train' }]);
 });
 
@@ -221,4 +221,25 @@ test('notification routes register protected GET and PATCH handlers', () => {
     route.stack[1].handle({ user: { account_id: accountId, user_role: 'admin' }, role: {} }, {}, (e: any) => { error = e; });
     assert.equal(error.status, 403);
   }
+});
+
+test('bulk notification preferences scope mapping-only updates to visible assets in the tenant', async t => {
+  const { updateUserNotificationsByUser } = require('../services/userNotifications.service');
+  t.mock.method(UserModel, 'findOne', () => query({ _id: userId }));
+  t.mock.method(AssetModel, 'find', (filter: any) => {
+    assert.deepEqual(filter, { account_id: accountId, visible: true });
+    return query([{ _id: assetId }]);
+  });
+  const bulk = t.mock.method(MapUserAssetLocationModel, 'bulkWrite', async (ops: any[]) => {
+    assert.deepEqual(ops[0].updateOne.filter.assetId, { $in: [assetId] });
+    assert.equal(ops[0].updateOne.filter.userId, userId);
+    return { matchedCount: 1, modifiedCount: 1 };
+  });
+  const notifications = { email: { alert: true } };
+  const result = await updateUserNotificationsByUser(accountId, { userId, mappings: [{ mappingId, notifications }] });
+  assert.equal(result.modifiedCount, 1);
+  await assert.rejects(updateUserNotificationsByUser(accountId, {
+    userId, mappings: [{ assetId: foreignId, notifications }]
+  }), { status: 404 });
+  assert.equal(bulk.mock.callCount(), 1);
 });
