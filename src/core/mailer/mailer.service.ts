@@ -1,4 +1,5 @@
 import nodemailer, { Transporter } from 'nodemailer';
+import { authMailTransportOptions } from './auth-mail-transport';
 import { mailCredential } from '@core/config/env.config';
 import { emailLoginService } from '@modules/auth/email-login/email-login.service';
 import crypto from 'crypto';
@@ -18,6 +19,7 @@ interface MailPayload {
 
 export class MailerService {
   private readonly transporter: Transporter;
+  private authTransporter?: Transporter;
 
   constructor() {
     this.transporter = nodemailer.createTransport({
@@ -34,9 +36,12 @@ export class MailerService {
   private async send({ to, subject, html, sensitive = false }: MailPayload): Promise<void> {
     const mailLog: IMailLog = new MailLogModel({ to, subject, html: sensitive ? '[Verification content redacted]' : html });
     try {
-      await this.transporter.verify();
+      const transporter = sensitive
+        ? (this.authTransporter ??= nodemailer.createTransport(authMailTransportOptions()))
+        : this.transporter;
+      await transporter.verify();
       console.log('Mail verified');
-      const info = await this.transporter.sendMail({
+      const info = await transporter.sendMail({
         from: `Presage Insights <${mailCredential.from}>`,
         to,
         subject,

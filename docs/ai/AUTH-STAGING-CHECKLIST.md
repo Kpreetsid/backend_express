@@ -1,0 +1,14 @@
+# CMMS authentication staging checklist
+
+The customer frontend and API should be served over HTTPS. The default production browser auth flow uses host-only cookies. Route the browser app and CMMS API path through the same public origin so the Angular client can read the CSRF cookie. Do not widen the access or refresh cookie domain. Keep secure cookies on in all HTTPS deployments; both SameSite settings default to Lax. Check that client and API agree on the CSRF cookie name and that its path covers the Angular app.
+
+For sign-in email, use a trusted SMTP certificate and configure implicit TLS (normally port 465) or STARTTLS (normally port 587). For an internal CA, add the CA to Node’s trust configuration instead of disabling verification.
+
+With an approved staging test account and test inbox:
+
+1. Start an ordinary password login, exercise refresh, and confirm logout clears the cookies. Inspect cookie attributes only, without copying cookie values. Access and refresh must be Secure and HttpOnly; CSRF must be Secure and script-readable on the app origin. Check a normal authenticated write after sign-in and after refresh.
+2. Exercise registration OTP, verification and password recovery with the staging SMTP transport. Check receipt, successful completion and error/retry handling. For an account with 2FA on, verify the password step does not create a browser session, the delivered code completes sign-in, and an ordinary resend works. Use test accounts only.
+3. Record the deployed Internal frontend and API revisions. Use the paired protected POST flow, never the older direct GET. The compatible implementations reviewed are Internal frontend `883d9fc8` and Internal API `7d2e8365` on `priority/bugs`; deployed versions must be confirmed separately. Verify the staging issuer and Internal introspection URL, allowed origin, environment pairing and shared service-key configuration without logging values. Test an authorized staff user with an approved staging customer account. Do not save a support-login URL or use a real customer account.
+4. Read the indexes of the `ExternalLoginGrant` collection in the intended MongoDB database (for example, `db.getCollection('ExternalLoginGrant').getIndexes()` in an authorized read-only session). Expect exactly one single-field `expiresAt: 1` index with `expireAfterSeconds: 0`; the separate compound index should remain. If the existing index is plain or missing, review an explicit migration with the database owner. Enabling TTL can delete an expired backlog; do not run index synchronization or alter production from this checklist. API grant expiry is checked independently of background TTL cleanup.
+
+Run these gates before promoting the customer app/API together. Local component, header and mocked-delivery tests do not establish deployed HTTPS, real mail receipt or live MongoDB index state.

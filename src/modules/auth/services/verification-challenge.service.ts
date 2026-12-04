@@ -18,8 +18,16 @@ function digest(purpose: string, value: string): string {
   return `${purpose}:${crypto.createHmac('sha256', auth.secret).update(`${purpose}\0${value}`).digest('hex')}`;
 }
 
+const isVerificationCode = (value: unknown): value is string => typeof value === 'string' && /^\d{6}$/.test(value);
+
+export function assertVerificationCode(value: unknown): asserts value is string {
+  if (!isVerificationCode(value)) {
+    throw Object.assign(new Error('Enter a six-digit verification code.'), { status: 400 });
+  }
+}
+
 function otpDigest(email: string, otp: unknown, purpose: VerificationPurpose): string {
-  if (typeof otp !== 'string' || !/^\d{6}$/.test(otp)) throw invalid();
+  if (!isVerificationCode(otp)) throw invalid();
   return digest(`otp:${purpose}`, `${email}\0${otp}`);
 }
 

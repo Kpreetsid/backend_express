@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mailCredential } from '@core/config/env.config';
+import { authMailTransportOptions } from '@core/mailer/auth-mail-transport';
 
 type TransportFactory = (options: any) => { sendMail: (payload: any) => Promise<any> };
 const unavailable = () => Object.assign(new Error('Verification email could not be delivered. Please try again later.'),
@@ -26,14 +27,7 @@ export function createTwoStepMailer(createTransport: TransportFactory = nodemail
         const message = renderTwoStepLoginEmail(code);
         // Avoid the legacy mailer, which accepts unverified certificates and
         // writes message bodies/SMTP responses to mail_logs.
-        const transporter = createTransport({
-          host: mailCredential.host, port: mailCredential.port,
-          secure: mailCredential.port === 465, requireTLS: true,
-          tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
-          auth: { user: mailCredential.user, pass: mailCredential.pass },
-          logger: false, debug: false, disableFileAccess: true, disableUrlAccess: true,
-          connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000
-        });
+        const transporter = createTransport(authMailTransportOptions());
         const info = await transporter.sendMail({
           from: `Presage Insights <${mailCredential.from}>`, to: email,
           subject: 'Your Presage CMMS login verification code',

@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { usersService } from '@modules/users/services/user.service';
 import { verificationService } from '@modules/auth/services/verification.service';
+import { assertVerificationCode } from '@modules/auth/services/verification-challenge.service';
 
 class VerificationController {
 
@@ -31,12 +32,10 @@ class VerificationController {
     
     async userOTPVerification (req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
-            const { email, verificationCode } = req.body;
-            if (!email || !verificationCode) {
-                throw Object.assign(new Error('Email and OTP are required'), { status: 400 });
-            }
-            if (verificationCode.toString().length !== 6) {
-                throw Object.assign(new Error('invalid OTP (One Time Password)'), { status: 400 });
+            const { email, verificationCode } = req.body ?? {};
+            assertVerificationCode(verificationCode);
+            if (typeof email !== 'string' || !email.trim()) {
+                throw Object.assign(new Error('Email or username is required.'), { status: 400 });
             }
             const identifier = String(email).trim();
             const emailCheck: any = await usersService.getAllUsers({

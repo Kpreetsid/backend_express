@@ -87,16 +87,31 @@ export function createTwoStepService(deps: TwoStepDependencies) {
       deliveryState: 'invalid', nextSendAt: new Date(0), sendTimes: [], lockedUntil: new Date(0), purgeAt: new Date(now + RETENTION) };
   }
 
-  async function deliver(record: TwoStepRecord, token: string, code: string) {
+  async function failDelivery(record: TwoStepRecord, previous?: TwoStepRecord): Promise<never> {
+    const version = record.version + 1;
+    // Restore only the previously delivered, still-unexpired code. A failed
+    // resend consumes its send budget and cooldown; never activate its code.
+    const next: TwoStepRecord = previous && deps.now() < +previous.expiresAt
+      ? { ...previous, version, nextSendAt: record.nextSendAt, sendTimes: record.sendTimes, purgeAt: record.purgeAt }
+      : { ...record, version, deliveryState: 'invalid', codeDigest: null };
+    await deps.store.compareAndSet(
+      { _id: record._id, version: record.version, challengeDigest: record.challengeDigest, deliveryState: 'pending' },
+      next);
+    throw unavailable();
+  }
+
+  async function deliver(record: TwoStepRecord, token: string, code: string, previous?: TwoStepRecord) {
+    let email: string;
     try {
       const identitySnapshot = await current(record, secret());
-      await deps.send(identitySnapshot.user.email, code);
+      email = identitySnapshot.user.email;
     } catch {
-      const latest = await deps.store.read({ _id: record._id, challengeDigest: record.challengeDigest });
-      if (latest?.deliveryState === 'pending') await deps.store.compareAndSet(
-        { _id: record._id, version: latest.version, challengeDigest: record.challengeDigest, deliveryState: 'pending' },
-        { ...latest, version: latest.version + 1, deliveryState: 'invalid', codeDigest: null });
-      throw unavailable();
+      return failDelivery(record);
+    }
+    try {
+      await deps.send(email, code);
+    } catch {
+      return failDelivery(record, previous);
     }
     const now = deps.now();
     const activated = now < +record.expiresAt && await deps.store.compareAndSet(
@@ -154,7 +169,7 @@ export function createTwoStepService(deps: TwoStepDependencies) {
         const { user, account } = await current(record, key);
         live(record, deps.now());
         const generation = await reserve(record, user, account, record.responseMode, record.sessionStartedAt, key, true);
-        if (generation) return deliver(generation.next, generation.token, generation.code);
+        if (generation) return deliver(generation.next, generation.token, generation.code, record);
       }
       throw limited();
     },

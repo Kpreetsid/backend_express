@@ -3,6 +3,7 @@ import { registrationService } from '@modules/auth/services/registration.service
 import { usersService } from '@modules/users/services/user.service';
 import { companyService } from '@modules/company/services/company.service';
 import { assertStrongPassword } from '../../../common/utils/password-policy.helper';
+import { assertVerificationCode, verificationEmail } from '@modules/auth/services/verification-challenge.service';
 
 class RegistrationController {
     async userRegister (req: Request, res: Response, next: NextFunction): Promise<any> {
@@ -41,13 +42,9 @@ class RegistrationController {
 
     async userOTPVerification (req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
-            const body = req.body;
-            if (!body.email || !body.verificationCode) {
-                throw Object.assign(new Error('Email and OTP are required'), { status: 400 });
-            }
-            if (body.verificationCode.toString().length !== 6) {
-                throw Object.assign(new Error('Invalid OTP (One Time Password)'), { status: 400 });
-            }
+            const body = req.body ?? {};
+            assertVerificationCode(body.verificationCode);
+            body.email = verificationEmail(body.email);
             assertStrongPassword(body.password);
             const data = await registrationService.verifyOTPCode(body);
             if (!data) {

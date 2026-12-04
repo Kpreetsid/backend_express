@@ -187,6 +187,18 @@ export const validateEnvConfig = (isProduction = environment.type === 'productio
     errors.push('PAYLOAD_CRYPTO_MASTER_SECRET must be configured when payload cryptography is enabled.');
   }
 
+  if (cookieAuth.sameSite === 'none' && !cookieAuth.secure) {
+    errors.push('AUTH_COOKIE_SAMESITE=none requires AUTH_COOKIE_SECURE=true.');
+  } else if (isProduction && !cookieAuth.secure) {
+    errors.push('AUTH_COOKIE_SECURE must be true in production.');
+  }
+
+  if (refreshToken.cookieSameSite === 'none' && !refreshToken.cookieSecure) {
+    errors.push('REFRESH_TOKEN_COOKIE_SAMESITE=none requires REFRESH_TOKEN_COOKIE_SECURE=true.');
+  } else if (isProduction && !refreshToken.cookieSecure) {
+    errors.push('REFRESH_TOKEN_COOKIE_SECURE must be true in production.');
+  }
+
   if (isProduction) {
     if (!auth.secret || auth.secret.length < 16) {
       errors.push('AUTH_SECRET must be at least 16 characters long in production.');
