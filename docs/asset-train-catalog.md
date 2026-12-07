@@ -34,16 +34,19 @@ component deletion removes the associated endpoints.
 ## Files and synchronization
 
 `scripts/generate-asset-train-catalog.cjs` owns source interpretation, families,
-roles and drive additions. It writes identical `asset-train-catalog.data.json`
-snapshots to backend_express, cmmsF and data_processors. The backend TypeScript
-helper is also copied to the frontend. Projects use local snapshots at runtime;
-deployments do not require access to sibling repositories or the original CSV.
+roles and drive additions. By default it checks or updates only CMMS_API, so it
+works in a standalone checkout on Windows or Linux. Project snapshots are local
+at runtime. To explicitly include a frontend and/or processor checkout, pass
+`--frontend-root=../CMMS_APP` and/or `--processor-root=<checkout>` after npm's
+`--`. The frontend helper is included when the frontend root is supplied;
+checking never writes to another repository.
 
-From backend_express in the normal three-project workspace:
+From CMMS_API:
 
 ```text
 npm run catalog:generate
 npm run catalog:check
+npm run catalog:check -- --frontend-root=../CMMS_APP
 npm run test:catalog
 npm run test:asset-train
 ```

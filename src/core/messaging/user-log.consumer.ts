@@ -1,40 +1,74 @@
 import { getRedisClient, isRedisReady } from '@core/cache/redis.client';
+import { Types } from 'mongoose';
+import { redisConfig } from '@core/config/env.config';
+import { randomUUID } from 'node:crypto';
 import { UserLogModel } from '@modules/users/models/userLogs.model';
 import { USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP } from './user-log.producer';
 
-const CONSUMER_NAME = `consumer-${process.pid}`;
+const CONSUMER_NAME = `consumer-${process.pid}-${randomUUID()}`;
 const BATCH_SIZE = 500;
 const BLOCK_TIME_MS = 5000;
+const RECOVERY_INTERVAL_MS = 30_000;
+const CLAIM_AFTER_MS = 60_000;
 
 export class UserLogConsumer {
   private static isRunning = false;
+  private static pollTask: Promise<void> | null = null;
   private static consumerClient: any = null;
+  private static nextRecovery = 0;
+  private static claimCursor = '0-0';
+  private static autoClaimAvailable = true;
 
-  static async initialize() {
-    if (!isRedisReady()) {
-      console.log('[UserLogConsumer] Redis unavailable. Consumer not starting.');
-      return;
-    }
+  private static mainClient: ReturnType<typeof getRedisClient> = null;
+  private static pendingStart: Promise<void> | null = null;
+  private static readonly onRedisReady = (): void => { void this.startWhenReady(); };
 
+  static async initialize(): Promise<void> {
+    if (!redisConfig.legacyAuditDrain) return;
     const mainClient = getRedisClient();
     if (!mainClient) return;
+    if (this.mainClient !== mainClient) {
+      this.mainClient?.off('ready', this.onRedisReady);
+      this.mainClient = mainClient;
+      // ioredis can reconnect after a failed initial connection. Do not leave
+      // the stream without a consumer once producers begin using Redis again.
+      mainClient.on('ready', this.onRedisReady);
+    }
+    await this.startWhenReady();
+  }
 
+  private static async startWhenReady(): Promise<void> {
+    const mainClient = this.mainClient;
+    if (!mainClient || this.isRunning || !isRedisReady()) return;
+
+    if (!this.pendingStart) {
+      this.pendingStart = this.start(mainClient).finally(() => { this.pendingStart = null; });
+    }
+    await this.pendingStart;
+  }
+
+  private static async start(mainClient: NonNullable<ReturnType<typeof getRedisClient>>): Promise<void> {
     try {
-      // Create consumer group if it doesn't exist
       await mainClient.xgroup('CREATE', USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP, '0', 'MKSTREAM');
-      console.log(`[UserLogConsumer] Consumer group ${USER_LOGS_CONSUMER_GROUP} created.`);
-    } catch (error: any) {
-      if (!error.message.includes('BUSYGROUP')) {
-        console.error('[UserLogConsumer] Error creating consumer group:', error);
+    } catch (error: unknown) {
+      if (!(error instanceof Error) || !error.message.includes('BUSYGROUP')) {
+        console.error('[UserLogConsumer] Unable to initialize the Redis consumer group:', error);
+        return;
       }
     }
 
-    if (!this.isRunning) {
+    if (this.mainClient !== mainClient || this.isRunning) return;
+    try {
+      this.consumerClient = mainClient.duplicate({ commandTimeout: BLOCK_TIME_MS + 2000 });
+      this.consumerClient.on('error', (error: Error) =>
+        console.warn('[UserLogConsumer] Legacy Redis connection error:', error.name));
+      this.nextRecovery = 0;
+      this.claimCursor = '0-0';
+      this.autoClaimAvailable = true;
       this.isRunning = true;
-      console.log(`[UserLogConsumer] Starting polling loop on ${CONSUMER_NAME}...`);
-      // Duplicate client for blocking operations
-      this.consumerClient = (mainClient as any).duplicate();
-      this.poll();
+      this.pollTask = this.poll();
+    } catch (error: unknown) {
+      console.error('[UserLogConsumer] Unable to start the Redis consumer:', error);
     }
   }
 
@@ -53,6 +87,11 @@ export class UserLogConsumer {
         if (this.consumerClient.status !== 'ready') {
           await new Promise(r => setTimeout(r, 1000));
           continue;
+        }
+
+        if (Date.now() >= this.nextRecovery) {
+          this.nextRecovery = Date.now() + RECOVERY_INTERVAL_MS;
+          await this.recoverPending(this.consumerClient);
         }
 
         const results = await this.consumerClient.xreadgroup(
@@ -77,49 +116,66 @@ export class UserLogConsumer {
     }
   }
 
-  private static async processBatch(messages: any[], client: any) {
-    const documentsToInsert: any[] = [];
-    const messageIds: string[] = [];
-
-    for (const message of messages) {
-      const messageId = message[0];
-      const fields = message[1]; 
-
-      let payloadIndex = fields.indexOf('payload');
-      if (payloadIndex !== -1 && payloadIndex + 1 < fields.length) {
-        try {
-          const payloadStr = fields[payloadIndex + 1];
-          const logObj = JSON.parse(payloadStr);
-          documentsToInsert.push(logObj);
-          messageIds.push(messageId);
-        } catch (e) {
-          console.error(`[UserLogConsumer] Failed to parse log payload for msgId ${messageId}`, e);
-          messageIds.push(messageId);
-        }
-      }
-    }
-
-    // 1. Write to MongoDB
-    if (documentsToInsert.length > 0) {
+  private static async recoverPending(client: any): Promise<void> {
+    if (this.autoClaimAvailable) {
       try {
-        await UserLogModel.insertMany(documentsToInsert, { ordered: false });
-      } catch (dbError: any) {
-        console.error('[UserLogConsumer] Failed to insertMany batch to MongoDB:', dbError.message);
+        const [nextCursor, messages] = await client.xautoclaim(USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP,
+          CONSUMER_NAME, CLAIM_AFTER_MS, this.claimCursor, 'COUNT', BATCH_SIZE);
+        this.claimCursor = nextCursor;
+        if (messages.length) await this.processBatch(messages, client);
+        return;
+      } catch (error) {
+        if (!(error instanceof Error) || !/(?:unknown command|NOPERM).*xautoclaim/i.test(error.message)) throw error;
+        this.autoClaimAvailable = false;
+        console.warn('[UserLogConsumer] Redis does not allow XAUTOCLAIM; only pending entries for this consumer will be retried.');
       }
+    }
+    const pending = await client.xreadgroup('GROUP', USER_LOGS_CONSUMER_GROUP, CONSUMER_NAME,
+      'COUNT', BATCH_SIZE, 'STREAMS', USER_LOGS_STREAM_KEY, '0');
+    const messages = pending?.[0]?.[1] || [];
+    if (messages.length) await this.processBatch(messages, client);
+  }
+
+  private static async processBatch(messages: [string, string[]][], client: any): Promise<void> {
+    const now = new Date();
+    const operations = [];
+    const ackIds: string[] = [];
+    for (const [messageId, fields] of messages) {
+      try {
+        const index = fields.indexOf('payload');
+        if (index < 0 || index + 1 >= fields.length) throw new Error('Missing payload');
+        const payload = JSON.parse(fields[index + 1]);
+        // The producer serializes a Mongoose document, including its durable identity.
+        if (!payload || !Types.ObjectId.isValid(payload._id)) throw new Error('Missing log identity');
+        const log = new UserLogModel(payload);
+        await log.validate();
+        const { _id, ...data } = log.toObject();
+        operations.push({ updateOne: {
+          filter: { _id },
+          // Acknowledge only after writing. Retrying an already-written entry is a no-op.
+          update: { $setOnInsert: { createdAt: now, updatedAt: now, ...data } },
+          upsert: true,
+          timestamps: false,
+        } });
+      } catch {
+        // Invalid records cannot succeed on retry; never print the payload.
+        console.warn(`[UserLogConsumer] Discarding invalid log entry ${messageId}`);
+      }
+      ackIds.push(messageId);
     }
 
-    // 2. Acknowledge Messages in Redis
-    if (messageIds.length > 0) {
-      try {
-        await client.xack(USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP, ...messageIds);
-      } catch (ackErr) {
-        console.error('[UserLogConsumer] Failed to XACK messages:', ackErr);
-      }
-    }
+    // If Mongo throws, valid pending entries remain available for recovery.
+    if (operations.length) await UserLogModel.bulkWrite(operations, { ordered: false, writeConcern: { w: 'majority', journal: true } });
+    if (ackIds.length) await client.xack(USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP, ...ackIds);
   }
 
   static async stop(): Promise<void> {
+    this.mainClient?.off('ready', this.onRedisReady);
+    this.mainClient = null;
     this.isRunning = false;
+    await this.pendingStart;
+    await this.pollTask;
+    this.pollTask = null;
     const client = this.consumerClient;
     this.consumerClient = null;
     if (client) {

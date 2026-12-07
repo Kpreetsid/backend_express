@@ -433,11 +433,10 @@ export const userResetPassword = async (req: Request, res: Response, next: NextF
 
 export const userLogOutService = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
   try {
-    const user_id = get(req, 'user_id');
     const userToken = String(get(req, 'userToken') || '');
 
     // Remove token from MongoDB
-    const [accessToken] = await Promise.all([
+    await Promise.all([
       TokenModel.deleteMany({
         _id: userToken,
         userId: { $exists: true },
@@ -445,7 +444,6 @@ export const userLogOutService = async (req: Request, res: Response, next: NextF
       }),
       // TokenModel.deleteMany({ _id: { $exists: true }, userId: helperService.validateObjectId(user_id) })
     ]);
-    console.log({ accessToken, user_id });
 
     // Blacklist the JWT in Redis so it cannot be reused before natural expiry
     if (userToken) {
@@ -454,7 +452,7 @@ export const userLogOutService = async (req: Request, res: Response, next: NextF
         await TokenBlacklist.add(userToken, remainingTtl);
       } catch (blacklistErr) {
         // Non-fatal: if Redis is down, token is still removed from MongoDB
-        console.warn('[Logout] JWT blacklisting failed (non-fatal):', blacklistErr);
+        console.warn('[Logout] Redis token eviction failed:', blacklistErr instanceof Error ? blacklistErr.name : 'UnknownError');
       }
     }
     await tokenSessionStore.deleteAccessSession(userToken);

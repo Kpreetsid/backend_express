@@ -126,12 +126,16 @@ export const redisConfig = {
   host: process.env.REDIS_HOST || '127.0.0.1',
   port: parseInt(process.env.REDIS_PORT || '6379', 10),
   password: process.env.REDIS_PASSWORD || undefined,
+  username: process.env.REDIS_USERNAME?.trim() || undefined,
+  tls: envBoolean(process.env.REDIS_TLS, false),
+  tlsServername: process.env.REDIS_TLS_SERVERNAME?.trim() || undefined,
+  commandTimeoutMs: Number(process.env.REDIS_COMMAND_TIMEOUT_MS ?? 500),
+  legacyAuditDrain: envBoolean(process.env.REDIS_LEGACY_AUDIT_DRAIN, false),
   db: parseInt(process.env.REDIS_DB || '0', 10),
   keyPrefix: process.env.REDIS_KEY_PREFIX || 'cmms',
   defaultTtlSeconds: parseInt(process.env.REDIS_DEFAULT_TTL_SECONDS || '300', 10),
   statusTtlSeconds: parseInt(process.env.REDIS_STATUS_TTL_SECONDS || '30', 10),
-  connectTimeoutMs: parseInt(process.env.REDIS_CONNECT_TIMEOUT_MS || '3000', 10),
-  sessionEnabled: envBoolean(process.env.REDIS_SESSION_ENABLED, true)
+  connectTimeoutMs: parseInt(process.env.REDIS_CONNECT_TIMEOUT_MS || '3000', 10)
 };
 
 export const mailCredential = {
@@ -183,6 +187,18 @@ export const validateEnvConfig = (isProduction = environment.type === 'productio
     errors.push(`Invalid REDIS_PORT: ${process.env.REDIS_PORT}`);
   }
 
+  if (redisConfig.enabled) {
+    if (!Number.isInteger(redisConfig.db) || redisConfig.db < 0 ||
+        !Number.isInteger(redisConfig.defaultTtlSeconds) || redisConfig.defaultTtlSeconds < 1 ||
+        !Number.isInteger(redisConfig.connectTimeoutMs) || redisConfig.connectTimeoutMs < 1 ||
+        !Number.isInteger(redisConfig.commandTimeoutMs) || redisConfig.commandTimeoutMs < 1) {
+      errors.push('Redis DB, TTL and timeout settings must be valid integers.');
+    }
+    if (isProduction && (!redisConfig.tls || !redisConfig.username ||
+        redisConfig.username === 'default' || !redisConfig.password || !process.env.REDIS_KEY_PREFIX?.trim())) {
+      errors.push('Enabled production Redis requires REDIS_TLS=true, a named ACL user, a password, and an explicit REDIS_KEY_PREFIX.');
+    }
+  }
   if (payloadCrypto.enabled && !payloadCrypto.masterSecret) {
     errors.push('PAYLOAD_CRYPTO_MASTER_SECRET must be configured when payload cryptography is enabled.');
   }

@@ -72,7 +72,6 @@ export const CacheKeys = {
   settings:           (accountId: string)             => `cmms:${ENV}:${accountId}:settings`,
 
   /* ─────────── SECURITY (no env prefix — global blacklist) ─────────── */
-  jwtBlacklist:       (jti: string)                   => `cmms:blacklist:${jti}`,
   otp:                (email: string)                 => `cmms:otp:${email}`,
   passwordReset:      (email: string)                 => `cmms:reset:${email}`,
 } as const;

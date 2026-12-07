@@ -87,7 +87,7 @@ class AppLogger {
         const user: any = get(req, 'user', {});
         const userName = user?.username || 'Anonymous';
         const rawUserId = user?._id || user?.id || null;
-        const rawAccountId = headers.accountid;
+        const rawAccountId = get(req, 'companyID') || user.account_id;
 
         const userId = rawUserId && mongoose.isValidObjectId(rawUserId) ? rawUserId : null;
         const accountID = rawAccountId && mongoose.isValidObjectId(rawAccountId) ? rawAccountId : null;
@@ -166,7 +166,7 @@ class AppLogger {
           }
         });
         
-        // Asynchronously push to Redis stream (no blocking I/O)
+        // Persist to Mongo, independently of Redis availability.
         await UserLogProducer.pushLog(newLog);
       } catch (error) {
         console.error('Failed to log activity:', error);

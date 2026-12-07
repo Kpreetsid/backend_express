@@ -36,6 +36,7 @@ jobs:
       - name: Typecheck, test and build
         run: |
           npm run typecheck
+          npm run catalog:check
           npm test
           npm run build
       - name: Check the deployment bundle

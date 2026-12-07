@@ -107,8 +107,7 @@ class CacheManagerService {
   }
 
   /**
-   * Account-aware Cache-aside pattern: checks if Redis is enabled for the specific account.
-   * If Redis is disabled for the account, bypasses Redis completely.
+   * Compatibility alias; cache availability is global and callers must scope the supplied key.
    */
   async getOrSetForAccount<T>(
     accountId: string,

@@ -9,11 +9,20 @@ const crypto = require('node:crypto');
 const backendRoot = path.resolve(__dirname, '..');
 const workspaceRoot = path.resolve(backendRoot, '..');
 const sourcePath = path.join(backendRoot, 'catalog', 'asset_train.csv');
-const outputPaths = [
-  path.join(backendRoot, 'src/modules/assets/catalog/asset-train-catalog.data.json'),
-  path.join(workspaceRoot, 'cmmsF/src/app/shared/catalog/asset-train-catalog.data.json'),
-  path.join(workspaceRoot, 'data_processors/app/diagnostic_metadata/asset-train-catalog.data.json'),
-];
+const normalizeLines = text => text.replace(/\r\n/g, '\n');
+const resolveOption = name => {
+  const arg = process.argv.slice(2).find(value => value.startsWith(name + '='));
+  if (!arg) return undefined;
+  const root = arg.slice(name.length + 1);
+  if (!root.trim()) throw new Error(`Provide a repository root for ${name}.`);
+  return path.resolve(root);
+};
+const frontendRoot = resolveOption('--frontend-root');
+const processorRoot = resolveOption('--processor-root');
+const check = process.argv.includes('--check');
+const outputPaths = [path.join(backendRoot, 'src/modules/assets/catalog/asset-train-catalog.data.json')];
+if (frontendRoot) outputPaths.push(path.join(frontendRoot, 'src/app/shared/catalog/asset-train-catalog.data.json'));
+if (processorRoot) outputPaths.push(path.join(processorRoot, 'app/diagnostic_metadata/asset-train-catalog.data.json'));
 
 function slug(value) {
   return value.trim().toLowerCase().replace(/[\s/&+()-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
@@ -168,7 +177,7 @@ function trainType(name) {
   return 'other';
 }
 
-const source = fs.readFileSync(sourcePath, 'utf8').replace(/^\uFEFF/, '');
+const source = normalizeLines(fs.readFileSync(sourcePath, 'utf8')).replace(/^\uFEFF/, '');
 const [header, ...rows] = parseCsv(source);
 if (header.join(',') !== 'Equipment,Typical drive train') throw new Error('Unexpected CSV header.');
 const equipmentByName = new Map();
@@ -211,8 +220,8 @@ const catalog = {
 const serialized = JSON.stringify(catalog, null, 2) + '\n';
 let outdated = false;
 for (const output of outputPaths) {
-  if (process.argv.includes('--check')) {
-    if (!fs.existsSync(output) || fs.readFileSync(output, 'utf8') !== serialized) {
+  if (check) {
+    if (!fs.existsSync(output) || normalizeLines(fs.readFileSync(output, 'utf8')) !== serialized) {
       console.error(`Catalog is out of date: ${path.relative(workspaceRoot, output)}`);
       outdated = true;
     }
@@ -223,13 +232,15 @@ for (const output of outputPaths) {
 }
 console.log(`${catalog.equipment.length} equipment definitions; ${catalog.component_types.length} component families; ${outputPaths.length} catalog copies.`);
 const moduleSource = path.join(backendRoot, 'src/modules/assets/catalog/asset-train-catalog.ts');
-const moduleCopy = path.join(workspaceRoot, 'cmmsF/src/app/shared/catalog/asset-train-catalog.ts');
-if (process.argv.includes('--check')) {
-  if (fs.readFileSync(moduleSource, 'utf8') !== fs.readFileSync(moduleCopy, 'utf8')) {
-    console.error('Frontend and backend catalog helpers differ.');
-    outdated = true;
+if (frontendRoot) {
+  const moduleCopy = path.join(frontendRoot, 'src/app/shared/catalog/asset-train-catalog.ts');
+  if (check) {
+    if (!fs.existsSync(moduleCopy) || normalizeLines(fs.readFileSync(moduleSource, 'utf8')) !== normalizeLines(fs.readFileSync(moduleCopy, 'utf8'))) {
+      console.error('Frontend and backend catalog helpers differ or the frontend copy is missing.');
+      outdated = true;
+    }
+  } else {
+    fs.copyFileSync(moduleSource, moduleCopy);
   }
-} else {
-  fs.copyFileSync(moduleSource, moduleCopy);
 }
 if (outdated) process.exitCode = 1;

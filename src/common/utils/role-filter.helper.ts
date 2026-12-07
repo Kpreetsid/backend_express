@@ -19,6 +19,7 @@ export const applyRoleFilter = async ({
   mapping = "",
   idField = "_id",
 }: RoleFilterOptions & { idField?: string }): Promise<Record<string, any>> => {
+  if (!user?.account_id) throw Object.assign(new Error('Account scope is required.'), { status: 403 });
   const finalFilter: any = { ...baseFilter };
   switch (user.user_role) {
     case "admin":
@@ -28,13 +29,14 @@ export const applyRoleFilter = async ({
     case "manager":
     case "employee":
     case "customer": {
+      if (mapping && !user._id) throw Object.assign(new Error('Assignment scope is required.'), { status: 403 });
       let mappedIds: any[] | null = null;
       if (mapping === "location") {
-        const mappedLocations = await mapUserToLocationService.getLocationsMappedData(user._id);
+        const mappedLocations = await mapUserToLocationService.getLocationsMappedData(user._id, user.account_id);
         mappedIds = mappedLocations.map((doc: any) => doc.locationId);
       }
       if (mapping === "asset") {
-        const mappedAssets = await mapUserToAssetService.getAssetsMappedData(user._id);
+        const mappedAssets = await mapUserToAssetService.getAssetsMappedData(user._id, user.account_id);
         mappedIds = mappedAssets.map((doc: any) => doc.assetId);
       }
 
@@ -57,6 +59,7 @@ export const applyRoleFilter = async ({
     }
 
     case "user":
+      if (!user._id) throw Object.assign(new Error('User scope is required.'), { status: 403 });
       return { ...finalFilter, [accountField]: user.account_id, [createdByField]: user._id, visible: true };
 
     default:

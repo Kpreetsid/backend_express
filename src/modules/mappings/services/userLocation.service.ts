@@ -6,8 +6,11 @@ import { mapUserToAssetService } from "./userAsset.service";
 import { UserModel } from "@modules/users/models/user.model";
 
 class MapUserToLocationService {
-  getLocationsMappedData = async (userId: any) => {
-    return await MapUserAssetLocationModel.find({ userId: helperService.validateObjectId(String(userId)), locationId: { $exists: true } });
+  getLocationsMappedData = async (userId: any, accountId?: any) => {
+    return await MapUserAssetLocationModel.find({
+      userId: helperService.validateObjectId(String(userId)), locationId: { $exists: true },
+      ...(accountId ? { $or: [{ account_id: accountId }, { account_id: null }] } : {}),
+    });
   }
 
   getDataByLocationId = async (locationId: string) => {

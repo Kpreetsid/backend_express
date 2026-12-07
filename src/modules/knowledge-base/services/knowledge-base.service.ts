@@ -3,7 +3,27 @@ import path from 'node:path';
 import { Types } from 'mongoose';
 import { KnowledgeBaseGuide, KnowledgeBaseGuideModel } from '@modules/knowledge-base/models/knowledge-base.model';
 
-export const guideFilesDirectory = (): string => path.resolve(path.join(__dirname, '../../../../uploadFiles/knowledge_base'));
+const uploadsRoot = path.resolve(__dirname, '../../../../uploadFiles');
+const defaultGuideRoot = path.join(uploadsRoot, 'knowledge_base');
+
+function assertPrivateGuideRoot(root: string, uploadRoot = uploadsRoot, allowedRoot = defaultGuideRoot): void {
+  const relative = path.relative(uploadRoot, root);
+  const inUploads = relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep));
+  if (inUploads && root !== allowedRoot) {
+    throw Object.assign(new Error('Knowledge Base storage must use the reserved knowledge_base directory or a separate private directory.'), { status: 500 });
+  }
+}
+
+export const guideFilesDirectory = (): string => {
+  const setting = process.env.KNOWLEDGE_BASE_FILES_DIR?.trim();
+  if (!setting) return defaultGuideRoot;
+  if (!path.isAbsolute(setting)) {
+    throw Object.assign(new Error('KNOWLEDGE_BASE_FILES_DIR must be an absolute private path.'), { status: 500 });
+  }
+  const configured = path.resolve(setting);
+  assertPrivateGuideRoot(configured);
+  return configured;
+};
 
 const unavailable = (): Error => Object.assign(new Error('This guide is unavailable.'), { status: 404 });
 
@@ -15,6 +35,9 @@ export async function resolveGuidePdf(fileName: string, root = guideFilesDirecto
     const [realRoot, realFile] = await Promise.all([
       fs.realpath(root), fs.realpath(path.join(root, fileName))
     ]);
+    const realUploads = await fs.realpath(uploadsRoot).catch(() => uploadsRoot);
+    const actualReservedRoot = path.join(realUploads, 'knowledge_base');
+    assertPrivateGuideRoot(realRoot, realUploads, actualReservedRoot);
     if (!realFile.startsWith(realRoot + path.sep)) { throw unavailable(); }
     const stats = await fs.stat(realFile);
     if (!stats.isFile()) { throw unavailable(); }

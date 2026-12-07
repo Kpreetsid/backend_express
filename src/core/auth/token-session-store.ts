@@ -36,7 +36,7 @@ const accessKey = (token: string): string => `${redisConfig.keyPrefix}:session:a
 const refreshKey = (tokenHash: string): string => `${redisConfig.keyPrefix}:session:refresh:${tokenHash}`;
 const userSessionsKey = (accountId: string, userId: string): string => `${redisConfig.keyPrefix}:user-sessions:${accountId}:${userId}`;
 
-const canUseSessionStore = (): boolean => redisConfig.enabled && redisConfig.sessionEnabled && isRedisReady();
+const canUseSessionStore = (): boolean => redisConfig.enabled && isRedisReady();
 
 const normalizeRecord = (record: TokenSessionRecord): TokenSessionRecord => ({
   ...record,

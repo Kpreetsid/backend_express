@@ -90,7 +90,7 @@ class CompanyController {
 
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { account_name, type, description, cookie_status, redis_status, encrypt_payload, encrypt_response } = req.body;
+      const { account_name, type, description, cookie_status, encrypt_payload, encrypt_response } = req.body;
       if (!account_name || !type) {
         throw Object.assign(new Error("Account name and type are required"), { status: 400 });
       }
@@ -99,7 +99,6 @@ class CompanyController {
         type,
         description,
         cookie_status,
-        redis_status,
         encrypt_payload,
         encrypt_response,
       };
@@ -116,7 +115,7 @@ class CompanyController {
   updateCompany = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { account_name, type, description, cookie_status, redis_status, encrypt_payload, encrypt_response } = req.body;
+      const { account_name, type, description, cookie_status, encrypt_payload, encrypt_response } = req.body;
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       if (id !== String(account_id)) {
         throw Object.assign(new Error("Invalid account ID"), { status: 400 });
@@ -129,7 +128,6 @@ class CompanyController {
         type,
         description,
         cookie_status,
-        redis_status,
         encrypt_payload,
         encrypt_response,
         updatedBy: user_id,

@@ -13,10 +13,12 @@ class MapUserToAssetService {
     sendMail: alarmType.includes("sendMail"),
   });
 
-  getAssetsMappedData = async (userId: any) => {
+  getAssetsMappedData = async (userId: any, accountId?: any) => {
     return await MapUserAssetLocationModel.find({
       userId: userId,
       assetId: { $exists: true },
+      // Records predating account_id remain usable only with the caller's account-scoped asset lookup.
+      ...(accountId ? { $or: [{ account_id: accountId }, { account_id: null }] } : {}),
     }).lean();
   };
 

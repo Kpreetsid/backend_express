@@ -1,10 +1,11 @@
 import Redis from 'ioredis';
 import { getRedisClient } from './redis.client';
+import { cacheMetrics } from './cache-generation';
 
 type RedisValue = string | number | boolean | null | Record<string, unknown> | unknown[];
 
 const serialize = (value: unknown): string => {
-  return typeof value === 'string' ? value : JSON.stringify(value);
+  return JSON.stringify(value);
 };
 
 const deserialize = <T>(value: string | null): T | null => {
@@ -29,8 +30,9 @@ export class RedisUtils {
   }
 
   private static logError(operation: string, error: unknown): void {
-    const message = error instanceof Error ? error.message : 'Unknown Redis error';
-    console.error(`Redis ${operation} failed:`, message);
+    cacheMetrics.error++;
+    // Log the operation and class, not Redis arguments or connection secrets.
+    console.error(`Redis ${operation} failed:`, error instanceof Error ? error.name : 'UnknownError');
   }
 
   /* -------------------------- STRING -------------------------- */
@@ -80,7 +82,9 @@ export class RedisUtils {
     }
 
     try {
-      await client.del(...uniqueKeys);
+      for (let i = 0; i < uniqueKeys.length; i += 100) {
+        await client.unlink(...uniqueKeys.slice(i, i + 100));
+      }
     } catch (error: unknown) {
       this.logError('delete', error);
     }
@@ -120,7 +124,7 @@ export class RedisUtils {
     }
 
     try {
-      return client.ttl(key);
+      return await client.ttl(key);
     } catch (error: unknown) {
       this.logError('ttl', error);
       return null;
@@ -346,7 +350,7 @@ export class RedisUtils {
     }
 
     try {
-      return client.incr(key);
+      return await client.incr(key);
     } catch (error: unknown) {
       this.logError('incr', error);
       return null;
@@ -360,7 +364,7 @@ export class RedisUtils {
     }
 
     try {
-      return client.decr(key);
+      return await client.decr(key);
     } catch (error: unknown) {
       this.logError('decr', error);
       return null;

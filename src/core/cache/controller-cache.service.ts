@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { redisConfig } from '@core/config/env.config';
-import { canUseRedisForRequest, getRequestAccountId } from '@modules/settings/services/redis-status.service';
+import { canUseRedisForRequest, getRequestAccountId } from './request-cache-scope';
 import { RedisUtils } from './redis.utils';
+import { buildTagKey, cacheMetrics, invalidateGenerations, readGenerations } from './cache-generation';
 
 type CacheScope = 'account' | 'user';
 type ControllerMethod = (req: Request, res: Response, next: NextFunction) => Promise<any> | any;
@@ -21,6 +22,8 @@ interface ControllerCacheOptions {
 interface CachePayload {
   statusCode: number;
   body: unknown;
+  etag?: string;
+  cacheControl?: string;
 }
 
 const READ_PREFIXES = ['get'];
@@ -31,6 +34,9 @@ const MUTATION_PREFIXES = [
   'delete',
   'set',
   'approve',
+  'reject',
+  'markasopened',
+  'markallasopened',
   'transfer',
   'like',
   'dislike',
@@ -64,10 +70,6 @@ const getRequestUserId = (req: Request): string => {
   return String(requestData.user?._id || requestData.user?.id || requestData.user_id || 'anonymous');
 };
 
-const buildTagKey = (accountId: string, tag: string): string => {
-  return `${redisConfig.keyPrefix}:tag:${accountId || 'unknown-account'}:${tag}`;
-};
-
 const buildCacheKey = (
   req: Request,
   namespace: string,
@@ -78,17 +80,21 @@ const buildCacheKey = (
   const accountId = getRequestAccountId(req) || 'unknown-account';
   const userId = scope === 'user' ? getRequestUserId(req) : 'account';
   const keyHash = hashValue(stableStringify(keyParts));
-  return `${redisConfig.keyPrefix}:${accountId}:${userId}:${namespace}:${operation}:${keyHash}`;
+  const permissionVersion = String((req as any).accountPermissionVersion || 1);
+  const dataScopeRole = scope === 'user' ? String((req as any).user?.user_role || 'unknown') : 'account';
+  return `${redisConfig.keyPrefix}:v4:${accountId}:${userId}:${dataScopeRole}:${permissionVersion}:${namespace}:${operation}:${keyHash}`;
 };
 
 import { generateDeterministicUrl } from './cache-helper';
 
 const defaultKeyParts = (req: Request): unknown[] => [
+  req.method,
   generateDeterministicUrl(req.originalUrl || req.url),
   req.body || {}
 ];
 
 class ControllerCacheService {
+  private readonly inFlight = new Map<string, Promise<unknown>>();
   withCache<TController extends Record<string, any>>(controller: TController, options: ControllerCacheOptions): TController {
     const readMethods = new Set(options.readMethods || []);
     const mutationMethods = new Set(options.mutationMethods || []);
@@ -127,34 +133,45 @@ class ControllerCacheService {
     const scope = options.scope ?? 'user';
     const tags = options.tags || [];
 
-    if (!(await canUseRedisForRequest(req))) {
+    const generations = canUseRedisForRequest(req) ? await readGenerations(getRequestAccountId(req), tags) : null;
+    if (!generations) {
+      cacheMetrics.bypass++;
       return { value: await options.loader(), hit: false, bypass: true };
     }
-
-    const cacheKey = buildCacheKey(req, options.namespace, options.operation, scope, options.keyParts || defaultKeyParts(req));
+    const cacheKey = buildCacheKey(req, options.namespace, options.operation, scope,
+      [options.keyParts || defaultKeyParts(req), generations]);
 
     const cached = await RedisUtils.get<T>(cacheKey);
     if (cached !== null) {
+      cacheMetrics.hit++;
       return { value: cached, hit: true, bypass: false };
     }
+    cacheMetrics.miss++;
+    const pending = this.inFlight.get(cacheKey);
+    if (pending) return { value: await pending as T, hit: false, bypass: false };
 
-    const value = await options.loader();
-    void this.set(cacheKey, value, req, tags, ttlSeconds);
-    return { value, hit: false, bypass: false };
+    const load = async () => {
+      const value = await options.loader();
+      if (value != null) await this.set(cacheKey, value, ttlSeconds);
+      return value;
+    };
+    // Bound process-local bookkeeping; do not create an unbounded lock map.
+    if (this.inFlight.size >= 1000) return { value: await load(), hit: false, bypass: false };
+    const result = load();
+    this.inFlight.set(cacheKey, result);
+    try {
+      return { value: await result, hit: false, bypass: false };
+    } finally {
+      this.inFlight.delete(cacheKey);
+    }
   }
 
   async invalidate(req: Request, tags: string[]): Promise<void> {
-    if (!tags.length || !(await canUseRedisForRequest(req))) {
-      return;
-    }
+    await this.invalidateForAccount(getRequestAccountId(req), tags);
+  }
 
-    const accountId = getRequestAccountId(req);
-    await Promise.all(tags.map(async (tag) => {
-      const tagKey = buildTagKey(accountId, tag);
-      const keys = await RedisUtils.getSet<string>(tagKey);
-      await RedisUtils.deleteMany(keys);
-      await RedisUtils.delete(tagKey);
-    }));
+  async invalidateForAccount(accountId: string, tags: string[]): Promise<void> {
+    await invalidateGenerations(accountId, tags);
   }
 
   private wrapReadMethod<TController extends Record<string, any>>(
@@ -167,11 +184,13 @@ class ControllerCacheService {
       const cacheResult = await this.getCachedPayload(req, operation, options);
       if (cacheResult.hit) {
         res.setHeader('X-CMMS-Cache', 'HIT');
+        if (cacheResult.payload.etag) res.setHeader('ETag', cacheResult.payload.etag);
+        if (cacheResult.payload.cacheControl) res.setHeader('Cache-Control', cacheResult.payload.cacheControl);
         return res.status(cacheResult.payload.statusCode).json(cacheResult.payload.body);
       }
 
       res.setHeader('X-CMMS-Cache', cacheResult.bypass ? 'BYPASS' : 'MISS');
-      this.captureSuccessfulResponse(req, res, operation, options, cacheResult.cacheKey);
+      if (!cacheResult.bypass) this.captureSuccessfulResponse(res, options, cacheResult.cacheKey);
       return method.apply(controller, [req, res, next]);
     };
   }
@@ -198,34 +217,33 @@ class ControllerCacheService {
     payload: CachePayload;
   }> {
     const scope = options.scope || 'user';
-    const cacheKey = buildCacheKey(req, options.namespace, operation, scope, defaultKeyParts(req));
     const emptyPayload: CachePayload = { statusCode: 200, body: undefined };
+    const versions = canUseRedisForRequest(req) ? await readGenerations(getRequestAccountId(req), options.tags) : null;
 
-    if (!(await canUseRedisForRequest(req))) {
-      return { hit: false, bypass: true, cacheKey, payload: emptyPayload };
+    if (!versions) {
+      cacheMetrics.bypass++;
+      return { hit: false, bypass: true, cacheKey: '', payload: emptyPayload };
     }
-
+    const cacheKey = buildCacheKey(req, options.namespace, operation, scope, [defaultKeyParts(req), versions]);
     const cached = await RedisUtils.get<CachePayload>(cacheKey);
     if (cached !== null) {
+      cacheMetrics.hit++;
       return { hit: true, bypass: false, cacheKey, payload: cached };
     }
-
+    cacheMetrics.miss++;
     return { hit: false, bypass: false, cacheKey, payload: emptyPayload };
   }
 
   private captureSuccessfulResponse(
-    req: Request,
     res: Response,
-    operation: string,
     options: ControllerCacheOptions,
     cacheKey: string
   ): void {
     const originalJson = res.json.bind(res);
-    const originalSend = res.send.bind(res);
     const ttlSeconds = options.ttlSeconds || redisConfig.defaultTtlSeconds;
     let persisted = false;
 
-    const persistPayload = (body: unknown): void => {
+    const persistPayload = (body: unknown, explicitETag: string | number | string[] | undefined): void => {
       if (persisted) {
         return;
       }
@@ -233,30 +251,32 @@ class ControllerCacheService {
         return;
       }
       persisted = true;
-      const payload: CachePayload = { statusCode: res.statusCode, body };
-      void this.set(cacheKey, payload, req, options.tags, ttlSeconds);
+      const cacheControl = res.getHeader('Cache-Control');
+      // Express can compute an ETag from ciphertext with a per-request nonce.
+      // Only controller-supplied resource versions are safe to replay.
+      const payload: CachePayload = {
+        statusCode: res.statusCode, body,
+        ...(typeof explicitETag === 'string' ? { etag: explicitETag } : {}),
+        ...(typeof cacheControl === 'string' ? { cacheControl } : {})
+      };
+      void this.set(cacheKey, payload, ttlSeconds);
     };
 
     res.json = ((body?: unknown): Response => {
-      persistPayload(body);
-      return originalJson(body);
+      const explicitETag = res.getHeader('ETag');
+      const response = originalJson(body);
+      if (!res.hasHeader('Set-Cookie') && !/\bno-store\b/i.test(String(res.getHeader('Cache-Control') || ''))) {
+        persistPayload(body, explicitETag);
+      }
+      return response;
     }) as Response['json'];
 
-    res.send = ((body?: unknown): Response => {
-      persistPayload(body);
-      return originalSend(body as any);
-    }) as Response['send'];
-    void operation;
   }
 
-  private async set(cacheKey: string, value: unknown, req: Request, tags: string[], ttlSeconds: number): Promise<void> {
-    await RedisUtils.set(cacheKey, value, ttlSeconds);
-    const accountId = getRequestAccountId(req);
-    await Promise.all(tags.map(async (tag) => {
-      const tagKey = buildTagKey(accountId, tag);
-      await RedisUtils.addToSet(tagKey, cacheKey);
-      await RedisUtils.expire(tagKey, ttlSeconds + 86400);
-    }));
+  private async set(cacheKey: string, value: unknown, ttlSeconds: number): Promise<void> {
+    // Jitter shortens the TTL, never extending the feature's staleness budget.
+    const ttl = Math.max(1, ttlSeconds - Math.floor(Math.random() * ttlSeconds * 0.1));
+    await RedisUtils.set(cacheKey, value, ttl);
   }
 
   private isReadMethod(methodName: string): boolean {

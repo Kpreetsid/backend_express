@@ -3,6 +3,8 @@ import { isIP } from 'node:net';
 import mongoose from 'mongoose';
 import { redisConfig } from '@core/config/env.config';
 import { isRedisReady } from '@core/cache/redis.client';
+import { cacheMetrics } from '@core/cache/cache-generation';
+import { auditWriteMetrics } from '@core/messaging/user-log.producer';
 import { notificationSocketMetrics } from '@core/socket/socket.server';
 
 const mongoState = () => {
@@ -78,6 +80,12 @@ metricsRouter.get('/', requireMonitoringClient, (_req: Request, res: Response) =
     '# HELP cmms_redis_ready Redis readiness, 1 when enabled and connected.',
     '# TYPE cmms_redis_ready gauge',
     `cmms_redis_ready ${redisConfig.enabled && isRedisReady() ? 1 : 0}`,
+    '# HELP cmms_redis_cache_operations_total Response cache outcomes and Redis operation failures.',
+    '# TYPE cmms_redis_cache_operations_total counter',
+    ...Object.entries(cacheMetrics).map(([outcome, count]) => `cmms_redis_cache_operations_total{outcome="${outcome}"} ${count}`),
+    '# HELP cmms_audit_writes_total Mongo audit writes and write failures.',
+    '# TYPE cmms_audit_writes_total counter',
+    ...Object.entries(auditWriteMetrics).map(([outcome, count]) => `cmms_audit_writes_total{outcome="${outcome}"} ${count}`),
     '# HELP cmms_notification_socket_connections Active notification Socket.IO connections.',
     '# TYPE cmms_notification_socket_connections gauge',
     `cmms_notification_socket_connections ${notificationSocketMetrics.activeConnections}`,

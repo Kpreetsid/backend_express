@@ -9,6 +9,7 @@ import { initJobScheduler, stopJobScheduler } from "./core/scheduler/index";
 import { initSocket, stopSocket } from "./core/socket/index";
 import { connectRedis, disconnectRedis } from "./core/cache/redis.client";
 import { UserLogConsumer } from "./core/messaging/index";
+import { UserLogProducer } from "./core/messaging/user-log.producer";
 import { startRuntime, type RuntimeServices } from './core/bootstrap/index';
 
 
@@ -20,6 +21,7 @@ const runtimeServices: RuntimeServices = {
   initializeConsumers: async () => { await UserLogConsumer.initialize(); },
   stopConsumers: async () => { await UserLogConsumer.stop(); },
   stopScheduler: stopJobScheduler,
+  drainAuditWrites: () => UserLogProducer.drain(),
   stopSocket,
   disconnectCache: disconnectRedis,
   disconnectDatabase: disconnectDB,
@@ -46,7 +48,7 @@ const main = async (): Promise<void> => {
       .then(() => { process.exitCode = 0; })
       .catch((error) => {
         console.error('Graceful shutdown failed:', error);
-        process.exitCode = 1;
+        process.exit(1);
       });
   };
 

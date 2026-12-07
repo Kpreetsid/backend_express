@@ -1,7 +1,6 @@
 import { Request } from 'express';
-import { getRequestAccountId } from '@modules/settings/services/redis-status.service';
-import { RedisUtils } from './redis.utils';
-import { __controllerCacheTestUtils } from './controller-cache.service';
+import { getRequestAccountId } from './request-cache-scope';
+import { invalidateGenerations } from './cache-generation';
 
 import crypto from 'crypto';
 
@@ -55,24 +54,11 @@ export const generateDeterministicUrl = (originalUrl: string): string => {
 };
 
 /**
- * Purges an entire cache family immediately.
- * This utilizes the tag tracking system defined in the controllerCache.
+ * Rotates the tenant cache generation. Old values expire under their normal TTL.
  * 
  * @param req The Express request triggering the invalidation
  * @param family The cache family (e.g., 'users', 'assets') to invalidate
  */
 export const invalidateCacheFamily = async (req: Request, family: string): Promise<void> => {
-  const accountId = getRequestAccountId(req);
-  if (!accountId) {
-    return;
-  }
-  
-  // Use the exact tagging format built in controllerCache
-  const tagKey = __controllerCacheTestUtils.buildTagKey(accountId, family);
-  const keys = await RedisUtils.getSet<string>(tagKey);
-  
-  if (keys && keys.length > 0) {
-    await RedisUtils.deleteMany(keys);
-  }
-  await RedisUtils.delete(tagKey);
+  await invalidateGenerations(getRequestAccountId(req), [family]);
 };

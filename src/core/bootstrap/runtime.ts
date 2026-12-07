@@ -9,6 +9,7 @@ export interface RuntimeServices {
   initializeConsumers(): Promise<void>;
   stopConsumers(): Promise<void>;
   stopScheduler(): void;
+  drainAuditWrites?(): Promise<void>;
   stopSocket(): Promise<void>;
   disconnectCache(): Promise<void>;
   disconnectDatabase(): Promise<void>;
@@ -52,23 +53,35 @@ export const startRuntime = async (
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
       console.log(`Gracefully shutting down (${signal})...`);
-      const serverClosed = closeServer(server);
-      await Promise.allSettled([
-        services.stopConsumers(),
-        Promise.resolve().then(() => services.stopScheduler()),
-        services.stopSocket(),
-      ]);
-      await Promise.allSettled([
-        services.disconnectCache(),
-        services.disconnectDatabase(),
-      ]);
-
-      const closedInTime = await Promise.race([
-        serverClosed.then(() => true, () => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), shutdownTimeoutMs)),
-      ]);
-      if (!closedInTime) server.closeAllConnections();
-      console.log('Server closed');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          server.closeAllConnections();
+          reject(new Error('Graceful shutdown deadline exceeded'));
+        }, shutdownTimeoutMs);
+      });
+      const cleanup = async (): Promise<void> => {
+        const drained = await Promise.allSettled([
+          closeServer(server),
+          services.stopConsumers(),
+          Promise.resolve().then(() => services.stopScheduler()),
+          services.stopSocket(),
+        ]);
+        const audit = await Promise.allSettled([services.drainAuditWrites?.()]);
+        const disconnected = await Promise.allSettled([
+          services.disconnectCache(),
+          services.disconnectDatabase(),
+        ]);
+        if ([...drained, ...audit, ...disconnected].some(result => result.status === 'rejected')) {
+          throw new Error('One or more shutdown steps failed');
+        }
+      };
+      try {
+        await Promise.race([cleanup(), deadline]);
+        console.log('Server closed');
+      } finally {
+        clearTimeout(timer);
+      }
     })();
     return shutdownPromise;
   };
@@ -82,7 +95,7 @@ export const startRuntime = async (
     await listen(server, port, host);
     return { server, shutdown };
   } catch (error) {
-    await shutdown('startup-failure');
+    try { await shutdown('startup-failure'); } catch { console.error('Startup cleanup did not complete'); }
     throw error;
   }
 };

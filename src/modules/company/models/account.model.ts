@@ -95,6 +95,11 @@ const accountSchema = new Schema<IAccount>(
   }
 );
 
+// Ignore fields from older releases on hydration without changing stored records.
+accountSchema.pre('init', function (data: Record<string, unknown>) {
+  delete data.redis_status;
+});
+
 export const AccountModel = mongoose.model<IAccount>('Schema_Account', accountSchema);
 
 export interface SensorRecipientUserDetail {
