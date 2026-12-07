@@ -7,6 +7,7 @@ import { mapUserToAssetService } from '../../transaction/mapUserAsset/userAsset.
 import { mapUserToLocationService } from '../../transaction/mapUserLocation/userLocation.service';
 import { locationService } from '../location/location.service';
 import { helperService } from '../../utils/helper';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 import { processorAPIService } from '../../api-processor';
 import { applyRoleFilter } from '../../utils/roleFilter';
 import { notificationService } from '../../utils/notification.service';
@@ -259,25 +260,20 @@ class AssetController {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       const userToken = get(req, "userToken", {}) as string;
       const { body } = req;
-      if (body.userIdList?.length === 0) {
+      if (!Array.isArray(body.userIdList) || body.userIdList.length === 0) {
         throw Object.assign(new Error("Please select at least one user"), { status: 400 });
       }
       data = await assetService.createAssetOld(body, account_id, user_id);
       if (!data) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
-      const assetsMapData = body.userIdList.map((user: string) => {
+      const assetsMapData = [...new Set(body.userIdList.map((user: unknown) => String(user)))].map((user) => {
         const alarmTypes = body?.alarmType || [];
         return {
           account_id,
           userId: user,
           assetId: data._id,
-          ...(alarmTypes.includes("sendMail") && {
-            sendMail: true,
-            alert: alarmTypes.includes("alert"),
-            danger: alarmTypes.includes("danger"),
-            critical: alarmTypes.includes("critical"),
-          }),
+          notifications: assetNotificationSettingsFromAlarmType(alarmTypes),
         };
       });
       await mapUserToAssetService.createMapUserAssets(assetsMapData);
@@ -313,18 +309,19 @@ class AssetController {
     try {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       const { params: { id }, body } = req;
-      if (body.userIdList?.length === 0) {
+      if (!Array.isArray(body.userIdList) || body.userIdList.length === 0) {
         throw Object.assign(new Error("Please select at least one user"), { status: 400 });
       }
       const existingData: any = await assetService.getAllAssets({ _id: helperService.validateObjectId(String(id)), account_id, visible: true });
       if (!existingData || existingData.length === 0) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
+      await assetService.validateAssignedUsers(account_id, body.userIdList);
       if (body.locationId !== existingData[0].locationId) {
         await assetService.updateAllChildAssetsLocation(
           helperService.validateObjectId(String(id)), body.locationId, user_id);
       }
-      const data = await assetService.updateAssetOld(helperService.validateObjectId(String(id)), body, user_id);
+      const data = await assetService.updateAssetOld(helperService.validateObjectId(String(id)), body, user_id, account_id);
       if (!data) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }

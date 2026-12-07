@@ -7,6 +7,7 @@ import path from 'path';
 import { uploadFilesService } from './upload.multer';
 import { payloadCryptoMultipartMiddleware } from '../middlewares/payloadCrypto.middleware';
 import { enforceUploadPermission } from '../middlewares/uploadPermission.middleware';
+import { acceptsAssetOfficeFile, validateAssetOfficeFiles } from './asset-office-attachments';
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
@@ -28,8 +29,10 @@ export const upload = multer({ storage, limits: { files: 12, fileSize: 5 * 1024 
   fileFilter: (req, file, cb) => {
     const allowedTypes = ['.png', '.jpg', '.jpeg', '.pdf'];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (!allowedTypes.includes(ext)) {
-      return cb(new Error('Invalid file type'));
+    const assetDocument = req.params.folderName === 'assets' && acceptsAssetOfficeFile(ext, file.mimetype);
+    if (!allowedTypes.includes(ext) && !assetDocument) {
+      const error = new Error('Invalid file type');
+      return cb(req.params.folderName === 'assets' ? Object.assign(error, { status: 400 }) : error);
     }
     cb(null, true);
   }
@@ -40,6 +43,6 @@ export default (): express.Router => {
     router.post('/', upload.array('files', 12), payloadCryptoMultipartMiddleware, uploadController.uploadController);
     router.post('/baseImage', enforceUploadPermission, uploadController.uploadBaseImage);
     router.post('/baseImage/:folderName', enforceUploadPermission, uploadController.uploadBaseImage);
-    router.post('/:folderName', enforceUploadPermission, upload.array('files', 12), payloadCryptoMultipartMiddleware, uploadController.uploadController);
+    router.post('/:folderName', enforceUploadPermission, upload.array('files', 12), payloadCryptoMultipartMiddleware, validateAssetOfficeFiles, uploadController.uploadController);
     return router;
 }
