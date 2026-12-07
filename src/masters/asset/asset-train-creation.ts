@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { getComponentDefinition, getEquipmentDefinition } from '../../catalog/asset-train-catalog';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 
 // Django's train inventory allows 2,000 assets, including the parent.
 export const MAX_CREATED_COMPONENTS = 1999;
@@ -108,8 +109,7 @@ export function buildAssetTrainCreationPlan(body: any, accountId: any, userId: a
   const users = [...new Set<string>(body.userIdList)];
   const mappings = assets.flatMap(asset => users.map(mappedUserId => ({
     account_id: accountId, assetId: asset._id, userId: mappedUserId,
-    alert: body.alarmType.includes('alert'), danger: body.alarmType.includes('danger'),
-    critical: body.alarmType.includes('critical'), sendMail: body.alarmType.includes('sendMail')
+    notifications: assetNotificationSettingsFromAlarmType(body.alarmType)
   })));
   return {
     assets, mappings,

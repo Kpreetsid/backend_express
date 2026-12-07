@@ -5,6 +5,8 @@ import { get } from 'lodash';
 import { IUser } from '../../models/user.model';
 import { helperService } from '../../utils/helper';
 import { AssetModel } from '../../models/asset.model';
+import { emailNotificationsFromLegacyFlags } from './notifications';
+import { patchUserNotifications } from '../userNotifications/userNotifications.service';
 
 class MapUserAssetController {
 
@@ -82,12 +84,24 @@ class MapUserAssetController {
 
   async updateSendMailFlag(req: Request, res: Response, next: NextFunction): Promise<any> {
     try {
+      const { account_id } = get(req, 'user', {}) as IUser;
       const body = Array.isArray(req.body) ? req.body : (req.body ? [req.body] : []);
-      const validatedBody = body.map((item: any) => ({
-        ...item,
-        _id: helperService.validateObjectId(String(item._id))
-      }));
-      await mapUserToAssetService.updateMappedUserFlags(validatedBody);
+      if (!account_id) {
+        throw Object.assign(new Error('Authentication is required to update asset notifications'), { status: 401 });
+      }
+      if (!body.length) {
+        throw Object.assign(new Error('Provide asset notification updates'), { status: 400 });
+      }
+      for (const item of body) {
+        if (!item || typeof item.sendMail !== 'boolean'
+          || typeof item.alert !== 'boolean' || typeof item.danger !== 'boolean'
+          || typeof item.critical !== 'boolean') {
+          throw Object.assign(new Error('Each item must include sendMail and all email severity values as booleans'), { status: 400 });
+        }
+        await patchUserNotifications(String(account_id), String(item._id), {
+          notifications: { email: emailNotificationsFromLegacyFlags(item) }
+        });
+      }
       return res.status(200).json({ status: true, message: 'Asset mail notification settings updated successfully' });
     } catch (error) {
       next(error);
