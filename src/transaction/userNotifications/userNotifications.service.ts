@@ -1,9 +1,9 @@
 import { AssetModel } from '../../models/asset.model';
 import { MapUserAssetLocationModel } from '../../models/mapUserLocation.model';
 import { UserModel } from '../../models/user.model';
+import { normalizeMappingNotifications } from '../mapUserAsset/notifications';
 import {
   failure,
-  normalizeNotifications,
   notificationPatch,
   record,
   validId
@@ -28,7 +28,7 @@ export function mappingSummary(mapping: any, asset: any) {
   return {
     mappingId: String(mapping._id),
     asset: assetSummary(asset),
-    notifications: normalizeNotifications(mapping.notifications)
+    notifications: normalizeMappingNotifications(mapping)
   };
 }
 
@@ -48,7 +48,7 @@ export async function getUserNotifications(accountId: string, rawUserId: unknown
     userId,
     assetId: { $in: assets.map((asset: any) => asset._id) },
     ...tenantMapping(accountId)
-  }).select('_id userId assetId account_id notifications').lean();
+  }).select('_id userId assetId account_id notifications sendMail alert danger critical').lean();
 
   const data = mappings
     .filter((mapping: any) => mappingBelongsToTenant(mapping, accountId) && byId.has(String(mapping.assetId)))
@@ -87,7 +87,7 @@ export async function patchUserNotifications(accountId: string, rawMappingId: un
   const updated = await MapUserAssetLocationModel.findOneAndUpdate({
     _id: mappingId, userId: mapping.userId, assetId: mapping.assetId, ...tenantMapping(accountId)
   }, { $set: leaves }, { new: true, runValidators: true, upsert: false })
-    .select('_id notifications').lean();
+    .select('_id notifications sendMail alert danger critical').lean();
   if (!updated) throw failure('Asset user mapping not found', 404);
   return mappingSummary(updated, asset);
 }
