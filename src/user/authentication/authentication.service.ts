@@ -20,7 +20,7 @@ import { accountAccessService } from "../../_role/accountAccess.service";
 import { tokenSessionStore } from "../../_cache/session/tokenSessionStore";
 import { clearAuthCookies, setAccessCookies } from "./authCookie.service";
 import { analysisFeatureService } from "../../masters/analysisFeature/analysisFeature.service";
-import { passwordExpiryNotice } from './password-expiry';
+import { assertPasswordNotExpired, passwordExpiryNotice } from './password-expiry';
 import { twoStepService } from '../two-step/two-step.service';
 
 const persistAccessSession = async (
@@ -66,6 +66,7 @@ export const userAuthentication = async (req: Request, res: Response, next: Next
     if (!isMatch) {
       throw Object.assign(new Error('Invalid credentials'), { status: 401 });
     }
+    assertPasswordNotExpired(user);
     if (!user.isVerified) {
       throw Object.assign(new Error("Unverified user"), { status: 403 });
     }
@@ -177,6 +178,7 @@ export const userAuthenticationToken = async (req: Request, res: Response, next:
     if (!isMatch) {
       throw Object.assign(new Error('Invalid credentials'), { status: 401 });
     }
+    assertPasswordNotExpired(user);
     if (user.user_role !== 'admin') {
       const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
       if (!locationList || locationList.length === 0) {

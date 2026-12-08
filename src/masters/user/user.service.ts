@@ -83,7 +83,7 @@ class UsersService {
     body.password = await passwordService.hashPassword(body.password);
     
     // Use the provided session (or explicitly use the fallback if session is undefined but provided in arguments)
-    const newUser = new UserModel({ ...body, account_id });
+    const newUser = new UserModel({ ...body, account_id, passwordExpiredAt: nextPasswordExpiry() });
     const userDetails = await newUser.save({ session });
     const roleDetails = await rolesService.createUserRole(body.user_role, userDetails, session);
     return { userDetails, roleDetails };

@@ -4075,7 +4075,7 @@ class OrderService {
   };
 
   async createWorkOrder(body: any, user: IUser): Promise<any> {
-    return await withTransaction(async (session) => {
+    const { order, assignees } = await withTransaction(async (session) => {
       let normalizedBody = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder({ ...body })));
       this.validateIncomingParts(normalizedBody.parts || []);
       let userIdList = Array.isArray(normalizedBody.userIdList) ? normalizedBody.userIdList.filter((userId: string) => !!userId) : [];
@@ -4171,19 +4171,22 @@ class OrderService {
       const completedPayload = this.syncCompletionAuditFields(newAssetPayload, null, user);
       const newAsset = new WorkOrderModel(completedPayload);
 
+      let userDetails: IUser[] = [];
+      if (userIdList.length > 0) {
+        const userIds = helperService.validateObjectIds(userIdList);
+        userDetails = await UserModel.find({ _id: { $in: userIds }, account_id: user.account_id }).session(session);
+        if (userDetails.length !== new Set(userIds.map(String)).size) {
+          throw Object.assign(new Error('Assigned user not found'), { status: 404 });
+        }
+      }
+
       const data: any = await newAsset.save({ session });
       if (!data) {
         throw Object.assign(new Error('Failed to create work order'), { status: 400 });
       }
 
-      let userDetails: IUser[] = [];
-      if (userIdList.length > 0) {
-        const mappedUsers = userIdList.map((userId: string) => ({ userId, woId: newAsset._id }));
-        userDetails = await UserModel.find({ _id: { $in: helperService.validateObjectIds(userIdList.join(',')) } }).session(session);
-        if (!userDetails || userDetails.length === 0) {
-          throw Object.assign(new Error('No users found'), { status: 404 });
-        }
-
+      if (userDetails.length > 0) {
+        const mappedUsers = userDetails.map(assignee => ({ userId: String(assignee._id), woId: newAsset._id }));
         const result = await userWorkOrderService.mapUsersWorkOrder(mappedUsers, session);
         if (!result || result.length === 0) {
           throw Object.assign(new Error('Failed to map users to work order'), { status: 500 });
@@ -4288,17 +4291,6 @@ class OrderService {
         }, session);
       }
       
-      if (userDetails.length > 0) {
-        userDetails.forEach(async (assignedUsers: IUser) => {
-          try {
-            const orders = await this.getAllOrders({ _id: data._id, account_id: user.account_id, visible: true }, session);
-            await this.mailerService.sendWorkOrderMail(orders[0], assignedUsers, user);
-          } catch (mailError: any) {
-            console.warn('Failed to prepare work order mail payload after create:', mailError?.message || mailError);
-          }
-        });
-      }
-      
       await notificationService.notifyAccountUsers({
         accountId: String(user.account_id),
         module: 'Work Order',
@@ -4311,12 +4303,21 @@ class OrderService {
       
       try {
         const resultData = await this.getAllOrders({ _id: data._id, account_id: user.account_id, visible: true }, session);
-        return resultData[0];
+        return { order: resultData[0], assignees: userDetails };
       } catch (readError: any) {
         console.warn('Failed to fetch enriched work order after create, returning saved document instead:', readError?.message || readError);
-        return data?.toObject ? data.toObject() : data;
+        return { order: data?.toObject ? data.toObject() : data, assignees: userDetails };
       }
     });
+
+    await Promise.all(assignees.filter(assignee => assignee.user_status === 'active').map(async assignee => {
+      try {
+        await this.mailerService.sendWorkOrderMail(order, assignee, user);
+      } catch {
+        console.warn('Work order assignment email failed', { orderId: order._id, userId: assignee._id });
+      }
+    }));
+    return order;
   };
 
   async updateById(id: any, body: any, user: IUser, expectedVersion?: number, options: WorkOrderUpdateOptions = {}): Promise<any> {

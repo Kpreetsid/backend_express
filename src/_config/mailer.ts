@@ -2,6 +2,7 @@ import nodemailer, { Transporter } from 'nodemailer';
 import { mailCredential } from '../configDB';
 import { emailLoginService } from '../user/email-login/email-login.service';
 import crypto from 'crypto';
+import { escape } from 'lodash';
 import fs from 'fs';
 import path from 'path';
 import { IMailLog, MailLogModel, createMailLog } from '../models/mailLog.model';
@@ -218,11 +219,17 @@ export class MailerService {
     const assetName = workOrder.asset?.asset_name || 'Not linked';
     const locationName = workOrder.location?.location_name || 'Not linked';
     const subject = `Work Order - [${workOrder.order_no}] ${workOrder.priority || 'Medium'} Priority • ${workOrder.title}`;
-    const loginLink = process.env.EMAIL_LOGIN_ENABLED === 'true'
-      ? await emailLoginService.createEmailLoginLink({ userId: String(assignedUser._id || assignedUser.id), accountId: String(assignedUser.account_id), destination: '/work-order/details/' + workOrder._id + '?source=email', mailCategory: 'work-order', dispatchId: crypto.randomUUID() })
-      : null;
-    const html = this.replace(fileName,
-      {
+    const userId = String(assignedUser._id);
+    const accountId = String(workOrder.account_id);
+    const loginLink = await emailLoginService.createEmailLoginLink({
+      userId,
+      accountId,
+      destination: `/work-order/details/${workOrder._id}?source=email`,
+      mailCategory: 'work-order',
+      dispatchId: crypto.randomUUID()
+    });
+    try {
+      const fields: Record<string, string> = {
         userFullName: this.getFullName(assignedUser),
         workOrderNo: workOrder.order_no,
         title: workOrder.title,
@@ -241,14 +248,14 @@ export class MailerService {
         workSource,
         procedureCount: String(procedureCount),
         plannedPartsCount: String(plannedPartsCount),
-        detailsLink: loginLink?.url || mailCredential.loginUrl,
+        detailsLink: loginLink.url,
         YEAR: new Date().getFullYear().toString()
-      }
-    );
-    try {
+      };
+      // Substitute only placeholders in the template, never in user-supplied text.
+      const html = fileName.replace(/{{(\w+)}}/g, (_, key: string) => escape(fields[key]));
       await this.send({to: assignedUser.email, subject, html, sensitive: true});
     } catch (error) {
-      if (loginLink) await emailLoginService.revokeCredential(loginLink.credentialId, String(assignedUser.account_id), String(assignedUser._id || assignedUser.id));
+      await emailLoginService.revokeCredential(loginLink.credentialId, accountId, userId);
       throw error;
     }
   }
