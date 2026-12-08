@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
 import { IWorkOrder, WorkOrderModel } from "../../models/workOrder.model";
 import { IUser, UserModel } from "../../models/user.model";
 import { MailerService } from "../../_config/mailer";
@@ -21,6 +21,7 @@ import { PartsModel } from "../../models/part.model";
 import { PartsTypeModel } from "../../models/parts-types.model";
 import { SOPsModel } from "../../models/sops.model";
 import { assertSyncVersion, createSyncConflict } from "../../utils/sync-concurrency";
+import { getAutomaticStartFields, getWorkOrderExecutionSource, type WorkOrderExecutionSource } from "./workOrderExecution.utils";
 
 export interface WorkOrderSearchParams {
   account_id: any;
@@ -48,6 +49,13 @@ export interface WorkOrderSearchParams {
     skip: number;
     limit: number;
   };
+}
+
+interface WorkOrderUpdateOptions {
+  session?: ClientSession;
+  startFor?: Extract<WorkOrderExecutionSource, 'comment' | 'evidence'>;
+  trackPlannedParts?: boolean;
+  attachmentFiles?: Array<{ fileName: string; originalName: string }>;
 }
 
 class OrderService {
@@ -687,10 +695,10 @@ class OrderService {
       submitted: completed,
       submitted_by: completed
         ? {
-            id: String(user._id),
-            firstName: user.firstName,
-            lastName: user.lastName
-          }
+          id: String(user._id),
+          firstName: user.firstName,
+          lastName: user.lastName
+        }
         : null,
       submitted_at: completed ? new Date() : null
     };
@@ -762,15 +770,15 @@ class OrderService {
 
     normalized.labor_entries = Array.isArray(normalized.labor_entries)
       ? normalized.labor_entries
-          .map((entry: any) => ({
-            ...entry,
-            user_id: entry?.user_id || null,
-            vendor_name: entry?.vendor_name || '',
-            work_date: entry?.work_date || null,
-            hours: entry?.hours === '' || entry?.hours === null || entry?.hours === undefined ? null : Number(entry.hours),
-            notes: entry?.notes || ''
-          }))
-          .filter((entry: any) => entry.hours !== null && Number.isFinite(entry.hours) && (entry.user_id || entry.vendor_name))
+        .map((entry: any) => ({
+          ...entry,
+          user_id: entry?.user_id || null,
+          vendor_name: entry?.vendor_name || '',
+          work_date: entry?.work_date || null,
+          hours: entry?.hours === '' || entry?.hours === null || entry?.hours === undefined ? null : Number(entry.hours),
+          notes: entry?.notes || ''
+        }))
+        .filter((entry: any) => entry.hours !== null && Number.isFinite(entry.hours) && (entry.user_id || entry.vendor_name))
       : [];
 
     const totalLoggedHours = normalized.labor_entries.reduce((total: number, entry: any) => total + Number(entry?.hours || 0), 0);
@@ -1076,12 +1084,12 @@ class OrderService {
           : '',
         parentReference: order?.parentOrder
           ? {
-              _id: order.parentOrder._id,
-              id: order.parentOrder.id || order.parentOrder._id,
-              order_no: order.parentOrder.order_no,
-              title: order.parentOrder.title,
-              status: order.parentOrder.status
-            }
+            _id: order.parentOrder._id,
+            id: order.parentOrder.id || order.parentOrder._id,
+            order_no: order.parentOrder.order_no,
+            title: order.parentOrder.title,
+            status: order.parentOrder.status
+          }
           : null
       }
     };
@@ -1213,16 +1221,16 @@ class OrderService {
           from: AssetModel.collection.name,
           let: { wo_asset_id: '$wo_asset_id' },
           pipeline: [
-            { 
-              $match: { 
-                $expr: { 
+            {
+              $match: {
+                $expr: {
                   $eq: [
-                    '$_id', 
+                    '$_id',
                     { $cond: [{ $eq: [{ $type: '$$wo_asset_id' }, 'string'] }, { $toObjectId: '$$wo_asset_id' }, '$$wo_asset_id'] }
-                  ] 
-                }, 
-                visible: true 
-              } 
+                  ]
+                },
+                visible: true
+              }
             },
             { $project: { _id: 1, id: '$_id', asset_name: 1, asset_type: 1, asset_model: 1, top_level: 1, parent_id: 1, visible: 1 } },
           ],
@@ -1235,16 +1243,16 @@ class OrderService {
           from: LocationModel.collection.name,
           let: { wo_location_id: '$wo_location_id' },
           pipeline: [
-            { 
-              $match: { 
-                $expr: { 
+            {
+              $match: {
+                $expr: {
                   $eq: [
-                    '$_id', 
+                    '$_id',
                     { $cond: [{ $eq: [{ $type: '$$wo_location_id' }, 'string'] }, { $toObjectId: '$$wo_location_id' }, '$$wo_location_id'] }
-                  ] 
-                }, 
-                visible: true 
-              } 
+                  ]
+                },
+                visible: true
+              }
             },
             { $project: { _id: 1, id: '$_id', location_name: 1, location_type: 1, top_level: 1, parent_id: 1, visible: 1 } },
           ],
@@ -1257,16 +1265,16 @@ class OrderService {
           from: SOPsModel.collection.name,
           let: { sop_form_id: '$sop_form_id' },
           pipeline: [
-            { 
-              $match: { 
-                $expr: { 
+            {
+              $match: {
+                $expr: {
                   $eq: [
-                    '$_id', 
+                    '$_id',
                     { $cond: [{ $eq: [{ $type: '$$sop_form_id' }, 'string'] }, { $toObjectId: '$$sop_form_id' }, '$$sop_form_id'] }
-                  ] 
-                }, 
-                visible: true 
-              } 
+                  ]
+                },
+                visible: true
+              }
             },
             { $project: { _id: 1, id: '$_id', name: 1, description: 1, json_temp: 1, visible: 1 } },
           ],
@@ -1568,22 +1576,22 @@ class OrderService {
                           $cond: [
                             { $gt: ["$$found", null] },
                             "$$found",
-                            { 
-                              id: '', 
-                              name: { 
+                            {
+                              id: '',
+                              name: {
                                 $cond: [
-                                  { 
+                                  {
                                     $and: [
                                       { $eq: [{ $type: "$$part.part_type" }, "string"] },
                                       { $lt: [{ $strLenCP: "$$part.part_type" }, 24] } // Simple check: if it's 24 chars, it's likely an ID, don't use as name
-                                    ] 
-                                  }, 
-                                  "$$part.part_type", 
+                                    ]
+                                  },
+                                  "$$part.part_type",
                                   ""
-                                ] 
-                              }, 
-                              description: '', 
-                              visible: true 
+                                ]
+                              },
+                              description: '',
+                              visible: true
                             }
                           ]
                         }
@@ -4185,7 +4193,7 @@ class OrderService {
           throw Object.assign(new Error('Failed to map users to work order'), { status: 500 });
         }
       }
-      
+
       if (normalizedBody.parts?.length > 0) {
         try {
           const inventoryResult = await partsService.adjustInventoryByWorkOrder([], newAsset.parts || [], user, session, {
@@ -4283,7 +4291,7 @@ class OrderService {
           actor: user
         }, session);
       }
-      
+
       if (userDetails.length > 0) {
         userDetails.forEach(async (assignedUsers: IUser) => {
           try {
@@ -4294,7 +4302,7 @@ class OrderService {
           }
         });
       }
-      
+
       await notificationService.notifyAccountUsers({
         accountId: String(user.account_id),
         module: 'Work Order',
@@ -4304,7 +4312,7 @@ class OrderService {
         actionUrl: `/work-order/details/${data._id}`,
         sourceUserId: String(user._id)
       });
-      
+
       try {
         const resultData = await this.getAllOrders({ _id: data._id, account_id: user.account_id, visible: true }, session);
         return resultData[0];
@@ -4323,14 +4331,14 @@ class OrderService {
     return { ...scope, _id: helperService.validateObjectId(String(id)) };
   }
 
-  async updateById(id: any, body: any, user: IUser, expectedVersion?: number, canChangeStatus = false): Promise<any> {
+  async updateById(id: any, body: any, user: IUser, expectedVersion?: number, options: WorkOrderUpdateOptions = {}): Promise<any> {
     return await withTransaction(async (session) => {
-      const orderFilter = await this.authorizedOrderFilter(id, user);
+      const orderFilter = { _id: id, account_id: user.account_id, visible: true };
       const existingOrder: any = await WorkOrderModel.findOne(orderFilter).session(session);
       if (!existingOrder) {
         throw Object.assign(new Error('Work Order not found'), { status: 404 });
       }
-      if (body.status !== undefined && body.status !== existingOrder.status && !canChangeStatus) {
+      if (body.status !== undefined && body.status !== existingOrder.status) {
         throw Object.assign(new Error('Status change requires permission'), { status: 403 });
       }
       if (Object.keys(body).some(key => key.startsWith('$') || key.includes('.'))) {
@@ -4359,62 +4367,15 @@ class OrderService {
           }
         }
       }
-      
-      let updatedData = { ...existingOrder.toObject(), ...body, _id: existingOrder._id, account_id: user.account_id, createdBy: existingOrder.createdBy };
-      if (body.hasOwnProperty('parts')) {
-        this.validateIncomingParts(body.parts || []);
-      }
+
+      const existingOrderSnapshot = existingOrder.toObject();
+      let updatedData = { ...existingOrderSnapshot, ...body, account_id: existingOrder.account_id, updatedBy: user._id };
+      const hasParts = Object.prototype.hasOwnProperty.call(body, 'parts');
+      if (hasParts) this.validateIncomingParts(body.parts || []);
       const beforeAssignedUserIds = body.hasOwnProperty('userIdList')
         ? await this.getAssignedUserIdsForWorkOrder(existingOrder._id, session)
         : [];
-      const existingOrderSnapshot = existingOrder.toObject();
-      
-      if (body.hasOwnProperty('parts')) {
-        const normalizedParts = partsService.normalizeWorkOrderParts(body.parts || [], updatedData.status || existingOrder.status);
-        await partsService.validateInventoryByWorkOrder(
-          body.oldParts || existingOrder.parts || [],
-          normalizedParts,
-          existingOrder.status,
-          updatedData.status || existingOrder.status,
-          session
-        );
-        updatedData.parts = normalizedParts;
-        const inventoryResult = await partsService.adjustInventoryByWorkOrder(body.oldParts || existingOrder.parts || [], normalizedParts, user, session, {
-          account_id: user.account_id,
-          work_order_id: existingOrder._id,
-          work_order_no: existingOrder.order_no,
-          location_id: updatedData.wo_location_id || existingOrder.wo_location_id,
-          previous_status: existingOrder.status,
-          next_status: updatedData.status || existingOrder.status,
-          note: 'Work order parts updated'
-        });
-        updatedData.inventoryWarnings = inventoryResult.warnings;
-      } else if (body.hasOwnProperty('status') && Array.isArray(updatedData.parts)) {
-        const normalizedParts = partsService.normalizeWorkOrderParts(updatedData.parts, updatedData.status || existingOrder.status);
-        await partsService.validateInventoryByWorkOrder(
-          existingOrder.parts || [],
-          normalizedParts,
-          existingOrder.status,
-          updatedData.status || existingOrder.status,
-          session
-        );
-        updatedData.parts = normalizedParts;
-        const inventoryResult = await partsService.adjustInventoryByWorkOrder(existingOrder.parts || [], normalizedParts, user, session, {
-          account_id: user.account_id,
-          work_order_id: existingOrder._id,
-          work_order_no: existingOrder.order_no,
-          location_id: updatedData.wo_location_id || existingOrder.wo_location_id,
-          previous_status: existingOrder.status,
-          next_status: updatedData.status || existingOrder.status,
-          note: `Work order status changed to ${updatedData.status || existingOrder.status}`
-        });
-        updatedData.inventoryWarnings = inventoryResult.warnings;
-      }
-      
-      updatedData.updatedBy = user._id;
-      if (body.hasOwnProperty('userIdList')) {
-        await userWorkOrderService.updateMappedUsers(id, body.userIdList, session);
-      }
+
       if (body.hasOwnProperty('procedure_ids') || body.hasOwnProperty('procedure_entries')) {
         const procedureSync = await this.syncProcedureEntries(updatedData, user.account_id, user, existingOrder.procedure_entries || []);
         updatedData.procedure_ids = procedureSync.procedure_ids;
@@ -4423,22 +4384,101 @@ class OrderService {
       if (body.hasOwnProperty('excluded_procedure_part_ids')) {
         updatedData.excluded_procedure_part_ids = this.normalizeObjectIdArray(body.excluded_procedure_part_ids);
       }
-      
+      if (options.attachmentFiles) {
+        updatedData.files = [...(existingOrder.files || []), ...options.attachmentFiles];
+      }
+
       updatedData = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder(updatedData)));
+      const mayAutoStart = existingOrder.status === 'Open' && updatedData.status === 'Open' && childCount === 0;
+      const automaticSource = mayAutoStart
+        ? options.startFor ?? getWorkOrderExecutionSource(existingOrderSnapshot, updatedData, body, options.trackPlannedParts)
+        : undefined;
+      if (options.startFor === 'comment' && !automaticSource) return existingOrderSnapshot;
+
+      if (automaticSource) {
+        const now = new Date();
+        Object.assign(updatedData, getAutomaticStartFields(updatedData, now));
+        updatedData.status_details = [
+          ...(existingOrderSnapshot.status_details || []),
+          { status: updatedData.status, createdBy: user._id, createdAt: now }
+        ];
+      }
+
+      if (hasParts || ((body.hasOwnProperty('status') || automaticSource) && updatedData.parts?.length)) {
+        const nextStatus = updatedData.status || existingOrder.status;
+        const previousParts = (hasParts && body.oldParts) || existingOrder.parts || [];
+        const normalizedParts = partsService.normalizeWorkOrderParts(updatedData.parts || [], nextStatus);
+        await partsService.validateInventoryByWorkOrder(previousParts, normalizedParts, existingOrder.status, nextStatus, session);
+        const inventoryResult = await partsService.adjustInventoryByWorkOrder(previousParts, normalizedParts, user, session, {
+          account_id: user.account_id,
+          work_order_id: existingOrder._id,
+          work_order_no: existingOrder.order_no,
+          location_id: updatedData.wo_location_id || existingOrder.wo_location_id,
+          previous_status: existingOrder.status,
+          next_status: nextStatus,
+          note: automaticSource ? 'Work order started on first execution save' : hasParts
+            ? 'Work order parts updated' : `Work order status changed to ${nextStatus}`
+        });
+        updatedData.parts = normalizedParts;
+        updatedData.inventoryWarnings = inventoryResult.warnings;
+      }
+      if (body.hasOwnProperty('userIdList')) {
+        await userWorkOrderService.updateMappedUsers(id, body.userIdList, session);
+      }
+
       updatedData = this.syncStatusDetailAuditFields(this.syncCompletionAuditFields(updatedData, existingOrder.status, user), user);
       delete updatedData.sync_version;
-      const updateFilter: any = { ...orderFilter };
-      if (expectedVersion !== undefined) updateFilter.sync_version = expectedVersion;
-      const data = await WorkOrderModel.findOneAndUpdate(updateFilter, { $set: updatedData }, { returnDocument: 'after', session });
-      if (!data) {
-        if (expectedVersion !== undefined) {
-          throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session));
+      const updateFilter: any = { ...orderFilter, status: existingOrder.status };
+      if (expectedVersion !== undefined) {
+        updateFilter.sync_version = expectedVersion;
+      } else if (automaticSource || options.attachmentFiles) {
+        const version = Number(existingOrder.sync_version || 0);
+        if (version === 0) {
+          updateFilter.$or = [{ sync_version: 0 }, { sync_version: { $exists: false } }];
+        } else {
+          updateFilter.sync_version = version;
         }
-        throw Object.assign(new Error('Failed to update work order'), { status: 400 });
       }
-      await this.logWorkOrderUpdateActivities(existingOrderSnapshot, data?.toObject ? data.toObject() : data, body, user, session, beforeAssignedUserIds);
-      
-      const [responseData] = await this.getAllOrders({ _id: id, account_id: user.account_id, visible: true }, session);
+      const data = await WorkOrderModel.findOneAndUpdate(updateFilter, updatedData, { returnDocument: 'after', session });
+      if (!data) throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session));
+
+      await this.logWorkOrderUpdateActivities(existingOrderSnapshot, data.toObject(), body, user, session, beforeAssignedUserIds);
+      if (automaticSource) {
+        await workOrderActivityService.logActivity({
+          account_id: user.account_id,
+          work_order_id: id,
+          workOrder: data,
+          action_type: 'status-changed',
+          note: 'Status changed from Open to In-Progress after work was recorded.',
+          metadata: { from_status: 'Open', to_status: 'In-Progress', source: automaticSource },
+          actor: user
+        }, session);
+      }
+      if (options.attachmentFiles?.length) {
+        await workOrderActivityService.logActivity({
+          account_id: user.account_id,
+          work_order_id: id,
+          workOrder: data,
+          action_type: 'attachments-added',
+          note: `Added ${options.attachmentFiles.length} attachment${options.attachmentFiles.length === 1 ? '' : 's'} to the work order.`,
+          metadata: {
+            count: options.attachmentFiles.length,
+            file_names: options.attachmentFiles.map(file => file.originalName || file.fileName || 'Attachment')
+          },
+          actor: user
+        }, session);
+        return data;
+      }
+      if (options.startFor === 'comment') return data;
+
+      let responseData: any = null;
+      try {
+        const resultData = await this.getAllOrders({ _id: id, account_id: user.account_id, visible: true }, session);
+        responseData = resultData[0];
+      } catch (readError: any) {
+        console.warn('Failed to fetch enriched work order after update, returning saved document instead:', readError?.message || readError);
+        responseData = data?.toObject ? data.toObject() : data;
+      }
       await notificationService.notifyAccountUsers({
         accountId: String(user.account_id),
         module: 'Work Order',
@@ -4449,47 +4489,16 @@ class OrderService {
         sourceUserId: String(user._id)
       });
       return responseData;
+    }, options.session);
+  };
+
+  async appendAttachments(id: any, files: NonNullable<WorkOrderUpdateOptions['attachmentFiles']>, user: IUser, recordExecution: boolean): Promise<any> {
+    const order = await this.updateById(id, {}, user, undefined, {
+      attachmentFiles: files,
+      startFor: recordExecution ? 'evidence' : undefined
     });
-  };
-
-  async updateDataById(id: any, body: any, user: IUser): Promise<any> {
-    const filter = await this.authorizedOrderFilter(id, user);
-    const existingOrder = await WorkOrderModel.findOne(filter);
-    if (!existingOrder) throw Object.assign(new Error("Work order not found"), { status: 404 });
-    let sanitizedBody = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder({ ...body, updatedBy: user._id })));
-    if (existingOrder) {
-      sanitizedBody = this.syncStatusDetailAuditFields(this.syncCompletionAuditFields({ ...existingOrder.toObject(), ...sanitizedBody }, existingOrder.status, user), user);
-    }
-    const updatedOrder = await WorkOrderModel.findOneAndUpdate(filter, { $set: sanitizedBody }, { returnDocument: 'after' });
-    if (!updatedOrder) throw Object.assign(new Error('Work order not found'), { status: 404 });
-
-    if (existingOrder && updatedOrder && Object.prototype.hasOwnProperty.call(body || {}, 'files')) {
-      const beforeFiles = Array.isArray(existingOrder.files) ? existingOrder.files : [];
-      const afterFiles = Array.isArray(updatedOrder.files) ? updatedOrder.files : [];
-      const existingFileNames = new Set(beforeFiles.map((file: any) => String(file?.fileName || file?.originalName || '').trim()).filter(Boolean));
-      const addedFiles = afterFiles.filter((file: any) => {
-        const fileName = String(file?.fileName || file?.originalName || '').trim();
-        return fileName && !existingFileNames.has(fileName);
-      });
-
-      if (addedFiles.length > 0) {
-        await workOrderActivityService.logActivity({
-          account_id: user.account_id,
-          work_order_id: id,
-          workOrder: updatedOrder,
-          action_type: 'attachments-added',
-          note: `Added ${addedFiles.length} attachment${addedFiles.length === 1 ? '' : 's'} to the work order.`,
-          metadata: {
-            count: addedFiles.length,
-            file_names: addedFiles.map((file: any) => file?.originalName || file?.fileName || 'Attachment')
-          },
-          actor: user
-        });
-      }
-    }
-
-    return updatedOrder;
-  };
+    return order.files || [];
+  }
 
   async orderStatusChange(id: string, status: string, user: IUser, blockReason?: string | null, expectedVersion?: number): Promise<any> {
     const orderId = helperService.validateObjectId(id);
@@ -4522,7 +4531,7 @@ class OrderService {
       if (existingOrder.parts?.length > 0) {
         existingOrder.parts = existingOrder.parts.map((part: any) => ({
           ...part,
-          actualQuantity: part.actualQuantity || part.estimatedQuantity
+          actualQuantity: part.actualQuantity ?? part.estimatedQuantity
         }));
       }
       if (!existingOrder.actual_start_date) {
@@ -4541,7 +4550,7 @@ class OrderService {
       existingOrder.completed_at = existingOrder.actual_end_date ? new Date(existingOrder.actual_end_date) : new Date();
       existingOrder.completed_by = this.buildCompletedByPayload(user);
     } else if (status === 'In-Progress' && !existingOrder.actual_start_date) {
-        existingOrder.actual_start_date = new Date();
+      existingOrder.actual_start_date = new Date();
       existingOrder.completed_at = null;
       existingOrder.completed_by = null;
     } else if (status === 'Open') {
