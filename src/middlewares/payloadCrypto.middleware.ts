@@ -240,7 +240,8 @@ function getResponseCryptoContext(req: Request): PayloadCryptoContext | undefine
   }
 
   const policy = (req as any).payloadCryptoPolicy as AccountPayloadCryptoPolicy | undefined;
-  if (!policy?.encryptResponse || !payloadCryptoService.canEncryptResponses()) {
+  if (!policy?.encryptResponse || !payloadCryptoService.canEncryptResponses()
+    || !readBooleanHeader(req, ENCRYPT_RESPONSE_HEADER, true)) {
     return undefined;
   }
 

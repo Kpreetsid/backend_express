@@ -19,7 +19,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
@@ -27,18 +27,18 @@
     "dotenv": "^18.0.10",
     "echarts": "^6.1.0",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.4",
+    "express-rate-limit": "^8.7.5",
     "express-validator": "^7.3.2",
-    "helmet": "^8.3.0",
-    "ioredis": "^6.0.0",
+    "helmet": "8.3.0",
+    "ioredis": "^6.1.1",
     "jsonwebtoken": "^9.0.3",
     "lodash": "^4.18.1",
-    "mongoose": "^9.11.1",
+    "mongoose": "^9.13.3",
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
     "node-cron": "^4.6.0",
-    "nodemailer": "^10.5.0",
-    "puppeteer": "^25.17.0",
+    "nodemailer": "^10.6.5",
+    "puppeteer": "25.17.0",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
@@ -48,13 +48,13 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/lodash": "^4.17.27",
+    "@types/lodash": "^4.17.28",
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.3.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^8.0.2",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^6.0.3"
+    "typescript": "6.0.3"
   }
 }
