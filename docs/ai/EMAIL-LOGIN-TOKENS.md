@@ -21,3 +21,7 @@ Current email credentials have a seven-day lifetime (EMAIL_LOGIN_TTL_SECONDS) an
 ## Integration boundary
 
 The Angular frontend is a separate repository. Verify consumer path, cookies/CSRF, redirect and contract with the actual frontend branch rather than relying on a sample string or another project.
+
+## Work Order assignment mail
+
+Set `EMAIL_LOGIN_APP_URL` to the Angular app root (including its deployment base path). An explicitly configured app URL enables recipient-specific links for Work Order mail when `EMAIL_LOGIN_ENABLED` is unset; use `EMAIL_LOGIN_ENABLED=false` to opt out, or `true` to opt in using the older `MAIL_LOGIN_URL` fallback. Use HTTPS outside local loopback development. The button exchanges the same seven-day email credential and opens `/work-order/details/:id?source=email` after session initialization. If issuance is unavailable or disabled, the button uses a non-credential password login link with that same return URL. The fallback also appears separately in token-bearing mail. Both routes retain normal role, account, and work-order permissions; two-step policy still requires password login and verification. Previously delivered generic links cannot acquire a new credential or work-order ID.

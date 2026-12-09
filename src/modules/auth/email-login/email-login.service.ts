@@ -30,8 +30,8 @@ export function emailLoginDestination(value: unknown): string {
   throw invalid();
 }
 
-export function emailLoginPageUrl(): string {
-  const override = process.env.EMAIL_LOGIN_APP_URL?.trim();
+function emailLoginAppBaseUrl(useOverride = true): URL {
+  const override = useOverride ? process.env.EMAIL_LOGIN_APP_URL?.trim() : undefined;
   const appUrl = override || mailCredential.loginUrl?.trim();
   if (!appUrl) {
     throw unavailable('Email login is unavailable: configure EMAIL_LOGIN_APP_URL or MAIL_LOGIN_URL.', 'EMAIL_LOGIN_APP_URL_NOT_CONFIGURED');
@@ -46,8 +46,21 @@ export function emailLoginPageUrl(): string {
     throw unavailable('Email login is unavailable: the configured app URL must use HTTPS, or loopback HTTP outside production, without credentials, query or fragment.', 'EMAIL_LOGIN_APP_URL_INVALID');
   }
   // Existing mail configuration may point to the sign-in page rather than its app root.
-  if (!override) base.pathname = base.pathname.replace(/\/login\/?$/i, '/');
-  return `${base.toString().replace(/\/$/, '')}/email-login`;
+  base.pathname = base.pathname.replace(/\/(?:email-login|login)\/?$/i, '/').replace(/\/?$/, '/');
+  return base;
+}
+
+export function emailLoginPageUrl(): string {
+  return new URL('email-login', emailLoginAppBaseUrl()).href;
+}
+
+export function emailLoginPasswordUrl(destination: string): string {
+  const returnUrl = emailLoginDestination(destination);
+  let base: URL;
+  try { base = emailLoginAppBaseUrl(); } catch { base = emailLoginAppBaseUrl(false); }
+  const login = new URL('login', base);
+  login.search = `returnUrl=${encodeURIComponent(returnUrl)}`;
+  return login.href;
 }
 
 export interface CreateEmailLoginInput {

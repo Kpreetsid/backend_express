@@ -1,7 +1,7 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { authMailTransportOptions } from './auth-mail-transport';
 import { mailCredential } from '@core/config/env.config';
-import { emailLoginService } from '@modules/auth/email-login/email-login.service';
+import { emailLoginPasswordUrl, emailLoginService } from '@modules/auth/email-login/email-login.service';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -222,10 +222,26 @@ export class MailerService {
     const assetName = workOrder.asset?.asset_name || 'Not linked';
     const locationName = workOrder.location?.location_name || 'Not linked';
     const subject = `Work Order - [${workOrder.order_no}] ${workOrder.priority || 'Medium'} Priority • ${workOrder.title}`;
-    const loginLink = process.env.EMAIL_LOGIN_ENABLED === 'true'
-      ? await emailLoginService.createEmailLoginLink({ userId: String(assignedUser._id || assignedUser.id), accountId: String(assignedUser.account_id), destination: '/work-order/details/' + workOrder._id + '?source=email', mailCategory: 'work-order', dispatchId: crypto.randomUUID() })
-      : null;
-    const html = this.replace(fileName,
+    const orderId = encodeURIComponent(String(workOrder._id || workOrder.id || ''));
+    if (!orderId) throw new Error('A work order ID is required for its notification');
+    const destination = `/work-order/details/${orderId}?source=email`;
+    const passwordLink = emailLoginPasswordUrl(destination);
+    const enabled = process.env.EMAIL_LOGIN_ENABLED?.trim().toLowerCase();
+    const useEmailLogin = enabled === 'true' || (!enabled && !!process.env.EMAIL_LOGIN_APP_URL?.trim());
+    const userId = String(assignedUser._id || assignedUser.id);
+    const accountId = String(assignedUser.account_id);
+    let loginLink: Awaited<ReturnType<typeof emailLoginService.createEmailLoginLink>> | undefined;
+    if (useEmailLogin) {
+      try {
+        loginLink = await emailLoginService.createEmailLoginLink({
+          userId, accountId, destination, mailCategory: 'work-order', dispatchId: crypto.randomUUID()
+        });
+      } catch {
+        // Keep the work-order notification usable if the optional credential cannot be issued.
+        console.warn('Work order email sign-in link unavailable; using password sign-in.');
+      }
+    }
+    const values: Record<string, string> =
       {
         userFullName: this.getFullName(assignedUser),
         workOrderNo: workOrder.order_no,
@@ -245,14 +261,22 @@ export class MailerService {
         workSource,
         procedureCount: String(procedureCount),
         plannedPartsCount: String(plannedPartsCount),
-        detailsLink: loginLink?.url || mailCredential.loginUrl,
+        detailsLink: loginLink?.url || passwordLink,
+        passwordLink,
+        linkHint: loginLink
+          ? 'This secure email link expires after 7 days. Your account may still require password verification.'
+          : 'Sign in to open this work order.',
         YEAR: new Date().getFullYear().toString()
-      }
-    );
+      };
+    const escapeHtml = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, character => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!
+    ));
+    // Substitute template fields once; never interpret placeholders embedded in record text.
+    const html = fileName.replace(/\{\{(\w+)\}\}/g, (_placeholder, key: string) => escapeHtml(values[key]));
     try {
       await this.send({to: assignedUser.email, subject, html, sensitive: true});
     } catch (error) {
-      if (loginLink) await emailLoginService.revokeCredential(loginLink.credentialId, String(assignedUser.account_id), String(assignedUser._id || assignedUser.id));
+      if (loginLink) await emailLoginService.revokeCredential(loginLink.credentialId, accountId, userId);
       throw error;
     }
   }

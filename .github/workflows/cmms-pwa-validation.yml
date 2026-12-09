@@ -37,6 +37,10 @@ jobs:
         run: |
           npm run typecheck
           npm run catalog:check
+          test -f src/common/middlewares/csrf.middleware.test.ts
+          test -f src/modules/auth/two-step/two-step-flow.test.ts
+          test -f src/modules/auth/email-login/email-login.test.ts
+          test -f src/core/cache/redis-middleware-compat.test.ts
           npm test
           npm run build
       - name: Check the deployment bundle
