@@ -5,6 +5,9 @@ import { IUser } from '@modules/users/models/user.model';
 import { get } from 'lodash';
 import { helperService } from '@common/utils/helper';
 import { WorkOrderModel } from '../models/workOrder.model';
+import { CommentsModel } from '../models/comment.model';
+import { orderService } from '../services/order.service';
+import { withTransaction } from '@common/utils/transaction.helper';
 
 class CommentController {
 
@@ -62,19 +65,23 @@ class CommentController {
         body.parentCommentId = helperService.validateObjectId(String(body.parentCommentId));
       }
       body.order_id = helperService.validateObjectId(String(orderId));
-      await this.assertOrderInAccount(body.order_id, account_id);
-      if (body.parentCommentId) {
-        const parent = await commentService.getComments({
-          _id: body.parentCommentId,
-          account_id,
-          order_id: body.order_id,
-          visible: true
-        });
-        if (parent.length === 0) {
-          throw Object.assign(new Error('Parent comment not found'), { status: 404 });
+      const data = await withTransaction(async (session) => {
+        const order = await WorkOrderModel.exists({ _id: body.order_id, account_id, visible: true }).session(session);
+        if (!order) throw Object.assign(new Error('Work order not found'), { status: 404 });
+        if (body.parentCommentId) {
+          const parent = await CommentsModel.exists({
+            _id: body.parentCommentId, account_id, order_id: order._id, visible: true
+          }).session(session);
+          if (!parent) throw Object.assign(new Error('Parent comment not found'), { status: 404 });
         }
-      }
-      const data = await commentService.createComment(body, account_id, user);
+        const comment = await commentService.createComment(body, account_id, user, session);
+        if (get(req, 'role.workOrder.update_work_order_status') === true) {
+          await orderService.updateById(order._id, {}, user, undefined, {
+            source: 'comment', session, allowAutomaticStart: true
+          });
+        }
+        return comment;
+      });
       if (!data) {
         throw Object.assign(new Error('Comment not created'), { status: 404 });
       }

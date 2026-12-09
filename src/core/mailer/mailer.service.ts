@@ -80,6 +80,8 @@ export class MailerService {
 
   private getExperienceProfileLabel(value: any): string {
     switch (normalizeExperienceProfile(value)) {
+      case 'cmms_only':
+        return 'CMMS Only';
       case 'oem':
         return 'Pump OEM';
       case 'standard_account':

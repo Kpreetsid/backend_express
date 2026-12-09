@@ -1,4 +1,5 @@
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
+import { getAutomaticStartFields, getWorkOrderExecutionSource, type WorkOrderExecutionSource } from "./workOrderExecution.utils";
 import { IWorkOrder, WorkOrderModel } from "@modules/work-orders/models/workOrder.model";
 import { IUser, UserModel } from "@modules/users/models/user.model";
 import { MailerService } from "@core/mailer/mailer.service";
@@ -4212,7 +4213,7 @@ class OrderService {
   ): Promise<any> {
     const scheduleContext = scheduleContextOrSession?.scheduleId ? scheduleContextOrSession : undefined;
     const existingSession = scheduleContext ? undefined : scheduleContextOrSession;
-    return await withTransaction(async (session) => {
+    const { order, assignees } = await withTransaction(async (session) => {
       const allowedBody = sanitizeWorkOrderPayload(body, 'create');
       allowedBody.status = allowedBody.status || 'Open';
       allowedBody.createdFrom = scheduleContext
@@ -4451,17 +4452,6 @@ class OrderService {
         }, session);
       }
       
-      if (userDetails.length > 0) {
-        userDetails.forEach(async (assignedUsers: IUser) => {
-          try {
-            const orders = await this.getAllOrders({ _id: data._id, account_id: user.account_id, visible: true }, session);
-            await this.mailerService.sendWorkOrderMail(orders[0], assignedUsers, user);
-          } catch (mailError: any) {
-            console.warn('Failed to prepare work order mail payload after create:', mailError?.message || mailError);
-          }
-        });
-      }
-      
       await notificationService.notifyAccountUsers({
         accountId: String(user.account_id),
         module: 'Work Order',
@@ -4474,18 +4464,36 @@ class OrderService {
       
       try {
         const resultData = await this.getAllOrders({ _id: data._id, account_id: user.account_id, visible: true }, session);
-        return resultData[0];
+        return { order: resultData[0] || data.toObject(), assignees: userDetails };
       } catch (readError: any) {
         console.warn('Failed to fetch enriched work order after create, returning saved document instead:', readError?.message || readError);
-        return data?.toObject ? data.toObject() : data;
+        return { order: data?.toObject ? data.toObject() : data, assignees: userDetails };
       }
     }, existingSession);
+    const sendAssignment = async (assignee: IUser) => {
+      try {
+        await this.mailerService.sendWorkOrderMail(order, assignee, user);
+      } catch {
+        console.warn('Work order assignment email failed', { orderId: order._id, userId: assignee._id });
+      }
+    };
+    // The normal create/report/scheduler paths have committed here. Do not
+    // keep using the transaction session in asynchronous mail work.
+    // A corrective inspection can own a surrounding transaction.
+    void Promise.all(assignees.map(sendAssignment));
+    return order;
   };
 
-  async updateById(id: any, body: any, user: IUser, expectedVersion?: number): Promise<any> {
+  async updateById(id: any, body: any, user: IUser, expectedVersion?: number, options: {
+    session?: ClientSession | null;
+    allowAutomaticStart?: boolean;
+    trackPlannedParts?: boolean;
+    source?: Extract<WorkOrderExecutionSource, 'comment' | 'evidence'>;
+    attachments?: Array<{ fileName: string; originalName: string }>;
+  } = {}): Promise<any> {
     return await withTransaction(async (session) => {
       body = sanitizeWorkOrderPayload(body, 'update');
-      let existingOrder: any = await WorkOrderModel.findOne({
+      const existingOrder: any = await WorkOrderModel.findOne({
         _id: id,
         account_id: user.account_id,
         visible: true
@@ -4530,7 +4538,33 @@ class OrderService {
         ? await this.getAssignedUserIdsForWorkOrder(existingOrder._id, session)
         : [];
       const existingOrderSnapshot = existingOrder.toObject();
-      
+      if (options.attachments) {
+        updatedData.files = [...(existingOrder.files || []), ...options.attachments];
+      }
+      if (body.hasOwnProperty('procedure_ids') || body.hasOwnProperty('procedure_entries')) {
+        const procedureSync = await this.syncProcedureEntries(updatedData, user.account_id, user, existingOrder.procedure_entries || []);
+        updatedData.procedure_ids = procedureSync.procedure_ids;
+        updatedData.procedure_entries = procedureSync.procedure_entries;
+      }
+      if (body.hasOwnProperty('excluded_procedure_part_ids')) {
+        updatedData.excluded_procedure_part_ids = this.normalizeObjectIdArray(body.excluded_procedure_part_ids);
+      }
+
+      updatedData = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder(updatedData)));
+      const automaticSource = options.allowAutomaticStart && childCount === 0
+        && existingOrder.status === 'Open' && updatedData.status === 'Open'
+        ? options.source ?? getWorkOrderExecutionSource(existingOrderSnapshot, updatedData, body, options.trackPlannedParts)
+        : undefined;
+      if (options.source === 'comment' && !automaticSource) return existingOrderSnapshot;
+      if (automaticSource) {
+        const now = new Date();
+        Object.assign(updatedData, getAutomaticStartFields(updatedData, now));
+        updatedData.status_details = [
+          ...(existingOrderSnapshot.status_details || []),
+          { status: updatedData.status, createdBy: user._id, createdAt: now }
+        ];
+      }
+
       if (body.hasOwnProperty('parts')) {
         const normalizedParts = partsService.normalizeWorkOrderParts(body.parts || [], updatedData.status || existingOrder.status);
         await partsService.validateInventoryByWorkOrder(
@@ -4552,7 +4586,7 @@ class OrderService {
           note: 'Work order parts updated'
         });
         updatedData.inventoryWarnings = inventoryResult.warnings;
-      } else if (body.hasOwnProperty('status') && Array.isArray(updatedData.parts)) {
+      } else if ((body.hasOwnProperty('status') || automaticSource) && Array.isArray(updatedData.parts)) {
         const normalizedParts = partsService.normalizeWorkOrderParts(updatedData.parts, updatedData.status || existingOrder.status);
         await partsService.validateInventoryByWorkOrder(
           existingOrder.parts || [],
@@ -4579,36 +4613,54 @@ class OrderService {
       if (body.hasOwnProperty('userIdList')) {
         await userWorkOrderService.updateMappedUsers(id, body.userIdList, session);
       }
-      if (body.hasOwnProperty('procedure_ids') || body.hasOwnProperty('procedure_entries')) {
-        const procedureSync = await this.syncProcedureEntries(updatedData, user.account_id, user, existingOrder.procedure_entries || []);
-        updatedData.procedure_ids = procedureSync.procedure_ids;
-        updatedData.procedure_entries = procedureSync.procedure_entries;
-      }
-      if (body.hasOwnProperty('excluded_procedure_part_ids')) {
-        updatedData.excluded_procedure_part_ids = this.normalizeObjectIdArray(body.excluded_procedure_part_ids);
-      }
-      
-      updatedData = this.normalizeNatureOfWorkPayload(this.normalizeTimingFields(this.sanitizeWorkOrder(updatedData)));
       updatedData = this.syncStatusDetailAuditFields(this.syncCompletionAuditFields(updatedData, existingOrder.status, user), user);
       delete updatedData.sync_version;
-      const updateFilter: any = { _id: id, account_id: user.account_id, visible: true };
-      if (expectedVersion !== undefined) updateFilter.sync_version = expectedVersion;
-      delete updatedData.sync_version;
+      const orderFilter = { _id: id, account_id: user.account_id, visible: true };
+      const updateFilter: any = { ...orderFilter };
+      if (automaticSource || options.attachments) updateFilter.status = existingOrder.status;
+      const version = expectedVersion ?? (automaticSource || options.attachments ? Number(existingOrder.sync_version || 0) : undefined);
+      if (version === 0) updateFilter.$or = [{ sync_version: 0 }, { sync_version: { $exists: false } }];
+      else if (version !== undefined) updateFilter.sync_version = version;
       const data = await WorkOrderModel.findOneAndUpdate(
         updateFilter,
         updatedData,
         { returnDocument: 'after', session, runValidators: true }
       );
-      if (!data && expectedVersion !== undefined) {
-        throw createSyncConflict(await WorkOrderModel.findById(id).session(session));
-      }
       if (!data) {
-        if (expectedVersion !== undefined) {
-          throw createSyncConflict(await WorkOrderModel.findById(id).session(session));
+        if (version !== undefined) {
+          throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session));
         }
         throw Object.assign(new Error('Failed to update work order'), { status: 400 });
       }
       await this.logWorkOrderUpdateActivities(existingOrderSnapshot, data?.toObject ? data.toObject() : data, body, user, session, beforeAssignedUserIds);
+
+      if (automaticSource) {
+        await workOrderActivityService.logActivity({
+          account_id: user.account_id,
+          work_order_id: id,
+          workOrder: data,
+          action_type: 'status-changed',
+          note: 'Status changed from Open to In-Progress after work was recorded.',
+          metadata: { from_status: 'Open', to_status: 'In-Progress', source: automaticSource },
+          actor: user
+        }, session);
+      }
+      if (options.attachments?.length) {
+        await workOrderActivityService.logActivity({
+          account_id: user.account_id,
+          work_order_id: id,
+          workOrder: data,
+          action_type: 'attachments-added',
+          note: 'Added work order attachments.',
+          metadata: {
+            count: options.attachments.length,
+            file_names: options.attachments.map(file => file.originalName || file.fileName || 'Attachment')
+          },
+          actor: user
+        }, session);
+        return data;
+      }
+      if (options.source === 'comment') return data;
       
       let responseData: any = null;
       try {
@@ -4628,7 +4680,7 @@ class OrderService {
         sourceUserId: String(user._id)
       });
       return responseData;
-    });
+    }, options.session);
   };
 
   async updateDataById(id: any, body: any, user: IUser): Promise<any> {

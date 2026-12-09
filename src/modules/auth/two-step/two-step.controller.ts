@@ -1,3 +1,4 @@
+import { assertPasswordNotExpired } from '../services/password-expiry';
 import { Request, Response, NextFunction } from 'express';
 import { IUser, UserModel } from '@modules/users/models/user.model';
 import { mapUserToLocationService } from '@modules/mappings/services/userLocation.service';
@@ -7,6 +8,7 @@ import { twoStepService } from './two-step.service';
 type PasswordResponseMode = 'login' | 'authenticate';
 
 async function validateTwoStepLoginEligibility(user: IUser, responseMode: PasswordResponseMode): Promise<void> {
+  assertPasswordNotExpired(user);
   if (responseMode === 'login') {
     if (!user.isVerified) throw Object.assign(new Error('Unverified user'), { status: 403 });
     const firstUser = await UserModel.findOne({ account_id: user.account_id, isFirstUser: true, user_status: 'active' });

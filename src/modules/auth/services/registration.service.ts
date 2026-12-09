@@ -6,7 +6,7 @@ import { verificationChallenges, verificationEmail, validateNewPassword } from '
 import { withTransaction } from "@common/utils/transaction.helper";
 import { analysisFeatureService } from "../../settings/services/analysisFeature.service";
 import { DEFAULT_ANALYSIS_FEATURES } from "../../settings/constants/default-analysis-features.constant";
-import { normalizeExperienceProfile } from "../../../common/constants/experience-profile.constant";
+import { EXPERIENCE_PROFILES } from "../../../common/constants/experience-profile.constant";
 
 class RegistrationService {
   private mailerService: MailerService;
@@ -17,6 +17,10 @@ class RegistrationService {
   async verifyOTPCode(body: any) {
     body.email = verificationEmail(body.email);
     validateNewPassword(body.password);
+    const experienceProfile = body.experience_profile ?? 'cmms_only';
+    if (!EXPERIENCE_PROFILES.includes(experienceProfile)) {
+      throw Object.assign(new Error('Invalid experience profile'), { status: 400 });
+    }
     await verificationChallenges.consumeOtp(body.email, body.verificationCode, 'registration');
 
     let createdAccountId: any = null;
@@ -25,7 +29,7 @@ class RegistrationService {
         const accountBody = {
           account_name: body.account_name,
           type: body.type,
-          experience_profile: normalizeExperienceProfile(body.experience_profile),
+          experience_profile: experienceProfile,
           description: body.description
         };
         const account: IAccount = await companyService.createCompany(accountBody, session);

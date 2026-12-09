@@ -1,4 +1,5 @@
 import path from "path";
+import { assetOfficeMime, isAssetOfficeContent } from "./asset-office-attachments";
 import fs from "fs";
 import crypto from "crypto";
 import { storageProvider } from "../../../core/config/storage.config";
@@ -66,9 +67,14 @@ class UploadFilesService {
     const expectedMimeType = MIME_BY_EXTENSION[extension];
     const normalizedMimeType = mimeType.toLowerCase() === 'image/jpg' ? 'image/jpeg' : mimeType.toLowerCase();
     const cleanFolder = this.normalizeFolderName(folderName);
+    const officeType = cleanFolder === 'assets' ? assetOfficeMime(extension) : undefined;
+    if (officeType && (normalizedMimeType === officeType || normalizedMimeType === 'application/octet-stream')) return officeType;
 
     if (!expectedMimeType || normalizedMimeType !== expectedMimeType) {
-      throw Object.assign(new Error('Only PNG, JPEG, and PDF files with matching content types are allowed'), { status: 415 });
+      const message = cleanFolder === 'assets'
+        ? 'Only PNG, JPEG, PDF, Word and Excel files with matching content types are allowed'
+        : 'Only PNG, JPEG, and PDF files with matching content types are allowed';
+      throw Object.assign(new Error(message), { status: 415 });
     }
     if (cleanFolder === 'user_profile_img' && expectedMimeType === 'application/pdf') {
       throw Object.assign(new Error('Profile images must be PNG or JPEG files'), { status: 415 });
@@ -107,7 +113,15 @@ class UploadFilesService {
       for (const file of files) {
         const expectedMimeType = this.validateFileMetadata(file.originalname, file.mimetype, folderName);
         const buffer = await fs.promises.readFile(file.path);
-        this.validateFileBuffer(buffer, expectedMimeType);
+        const extension = path.extname(file.originalname).toLowerCase();
+        if (folderName === 'assets' && assetOfficeMime(extension)) {
+          if (buffer.length > MAX_UPLOAD_BYTES || !isAssetOfficeContent(buffer, extension)) {
+            throw Object.assign(new Error('File content does not match the Office attachment format'), { status: 415 });
+          }
+          file.mimetype = expectedMimeType;
+        } else {
+          this.validateFileBuffer(buffer, expectedMimeType);
+        }
       }
     } catch (error) {
       await this.cleanupStoredUploads(files);

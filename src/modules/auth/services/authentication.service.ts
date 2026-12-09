@@ -20,7 +20,7 @@ import { accountAccessService } from "@modules/users/services/account-access.ser
 import { tokenSessionStore } from "@core/auth/token-session-store";
 import { clearAuthCookies, setAccessCookies } from "@core/auth/auth-cookie.service";
 import { analysisFeatureService } from "@modules/settings/services/analysisFeature.service";
-import { passwordExpiryNotice } from './password-expiry';
+import { assertPasswordNotExpired, passwordExpiryNotice } from './password-expiry';
 import { EXTERNAL_LOGIN_GRANT_TTL_SECONDS, consumeExternalLoginGrant, issueExternalLoginGrant, resolveSupportEnvironment } from './external-login-grant.service';
 import { authorizeSupportActor } from './support-login-actor.service';
 
@@ -152,6 +152,7 @@ export const userAuthentication = async (req: Request, res: Response, next: Next
     if (!isMatch) {
       throw Object.assign(new Error('Invalid credentials'), { status: 401 });
     }
+    assertPasswordNotExpired(user);
     if (!user.isVerified) {
       throw Object.assign(new Error("Unverified user"), { status: 403 });
     }
@@ -196,6 +197,7 @@ export const userAuthenticationToken = async (req: Request, res: Response, next:
     if (!isMatch) {
       throw Object.assign(new Error('Invalid credentials'), { status: 401 });
     }
+    assertPasswordNotExpired(user);
     if (user.user_role !== 'admin') {
       const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
       if (!locationList || locationList.length === 0) {

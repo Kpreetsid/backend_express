@@ -100,7 +100,7 @@ class CommentService {
     );
   };
 
-  async createComment(body: any, account_id: any, user: any): Promise<any> {
+  async createComment(body: any, account_id: any, user: any, session?: import('mongoose').ClientSession): Promise<any> {
     const newComment = new CommentsModel({
       account_id: account_id,
       order_id: body.order_id,
@@ -108,7 +108,7 @@ class CommentService {
       parentCommentId: body.parentCommentId || null,
       createdBy: user?._id || user
     });
-    const createdComment = await newComment.save();
+    const createdComment = await newComment.save({ session });
     await workOrderActivityService.logActivity({
       account_id,
       work_order_id: body.order_id,
@@ -120,7 +120,7 @@ class CommentService {
         preview: String(body?.comments || '').trim().slice(0, 180)
       },
       actor: user
-    });
+    }, session);
     return createdComment;
   };
 

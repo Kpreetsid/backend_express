@@ -112,7 +112,10 @@ class OrderController {
       if (Object.prototype.hasOwnProperty.call(body, 'status') && get(req, 'role.workOrder.update_work_order_status') !== true) {
         throw Object.assign(new Error('You do not have permission to update work-order status'), { status: 403 });
       }
-      const data = await orderService.updateById(id, body, user);
+      const data = await orderService.updateById(id, body, user, getExpectedSyncVersion(req), {
+        allowAutomaticStart: get(req, 'role.workOrder.update_work_order_status') === true
+      });
+      setSyncVersionEtag(res, data);
 
       res.status(200).send({ status: true, message: 'Work order updated successfully.', data });
     } catch (error) {
@@ -150,7 +153,11 @@ class OrderController {
         throw Object.assign(new Error('You do not have permission to update work-order status'), { status: 403 });
       }
 
-      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user);
+      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user, getExpectedSyncVersion(req), {
+        allowAutomaticStart: get(req, 'role.workOrder.update_work_order_status') === true,
+        trackPlannedParts: true
+      });
+      setSyncVersionEtag(res, data);
 
       res.status(200).send({ status: true, message: 'Work order updated successfully.', data });
     } catch (error) {
@@ -180,9 +187,6 @@ class OrderController {
         throw Object.assign(new Error('No files uploaded'), { status: 400 });
       }
 
-      const orders = await orderService.getAllOrders({ _id: orderId, account_id: user.account_id, visible: true });
-      const existingOrder = orders[0];
-
       const fileDataList = files.map((file: any) => ({
         originalName: file.originalname,
         type: file.mimetype,
@@ -194,8 +198,12 @@ class OrderController {
         size: file.size
       }));
 
-      const newFiles = [...(existingOrder.files || []), ...fileDataList];
-      await orderService.updateDataById(id, { files: newFiles }, user);
+      const order = await orderService.updateById(orderId, {}, user, getExpectedSyncVersion(req), {
+        attachments: fileDataList,
+        allowAutomaticStart: get(req, 'role.workOrder.update_work_order_status') === true && req.query.execution === 'true',
+        source: 'evidence'
+      });
+      const newFiles = order.files || [];
 
       res.status(200).send({ status: true, message: 'Attachments uploaded successfully.', data: newFiles });
     } catch (error) {
@@ -645,4 +653,4 @@ class OrderController {
   }
 }
 
-export const orderController = controllerCache.withCache(new OrderController(), { namespace: 'work-orders', ttlSeconds: 120, tags: ['work-orders', 'assets', 'locations', 'parts', 'requests'] });
+export const orderController = controllerCache.withCache(new OrderController(), { namespace: 'work-orders', ttlSeconds: 120, tags: ['work-orders', 'assets', 'locations', 'parts', 'requests'], skipMethods: ['getOrderById'] });

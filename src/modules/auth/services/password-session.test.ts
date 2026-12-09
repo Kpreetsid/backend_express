@@ -63,7 +63,7 @@ for (const authenticate of [userAuthentication, userAuthenticationToken]) {
     let clock = Date.now();
     const started = clock;
     t.mock.method(Date, 'now', () => clock);
-    const user: any = { _id: '64a000000000000000000001', account_id: '64a000000000000000000002', username: 'test', password: 'old-hash', user_role: 'admin', isVerified: true, passwordExpiredAt: new Date('2020-01-01') };
+    const user: any = { _id: '64a000000000000000000001', account_id: '64a000000000000000000002', username: 'test', password: 'old-hash', user_role: 'admin', isVerified: true, passwordExpiredAt: new Date(started + 30 * 86400000) };
     user.toObject = () => ({ ...user });
     t.mock.method(UserModel, 'findOne', ((filter: any) => filter.isFirstUser ? Promise.resolve(user) : { select: async () => user }) as any);
     t.mock.method(companyService, 'getAllCompanies', async () => ([{ cookie_status: 'disabled' }] as any));
@@ -85,8 +85,8 @@ for (const authenticate of [userAuthentication, userAuthenticationToken]) {
     await authenticate({ body: { username: 'test', password: 'old-password' }, headers: {} } as any, res, value => { error = value; });
     assert.equal(error, undefined);
     assert.equal(response.status, true);
-    assert.equal(response.data.passwordExpired, true);
-    assert.match(response.data.passwordExpiryMessage, /password.*too old/i);
+    assert.equal(response.data.passwordExpired, false);
+    assert.equal(response.data.passwordExpiryMessage, '');
     assert.equal(response.data.userDetails?.password, undefined);
   });
 }
@@ -213,4 +213,26 @@ for (const { rotate, sourceExists, saveThrows } of [
         assert.ok(cookiesCleared > 0);
       }
     });
+}
+
+
+for (const authenticate of [userAuthentication, userAuthenticationToken]) {
+  test(`${authenticate.name} checks expiry only after verifying the password`, async t => {
+    const user = { _id: '64a000000000000000000001', account_id: '64a000000000000000000002',
+      password: 'test-hash', user_role: 'admin', isVerified: true, passwordExpiredAt: '2020-01-01' };
+    t.mock.method(UserModel, 'findOne', (() => ({ select: async () => user })) as any);
+    t.mock.method(companyService, 'getAllCompanies', async () => ([{ two_step_auth_enabled: true }] as any));
+    let matches = false;
+    t.mock.method(passwordService, 'comparePassword', async () => matches);
+    const req = { body: { username: 'test', password: 'test-password' }, headers: {} } as any;
+    const res = { status() { assert.fail('must not issue a session or two-step challenge'); } } as any;
+    const request = () => new Promise<any>(resolve => { void authenticate(req, res, resolve); });
+    const denied = await request();
+    assert.equal(denied.status, 401);
+    assert.notEqual(denied.code, 'PASSWORD_EXPIRED');
+    matches = true;
+    const expired = await request();
+    assert.equal(expired.status, 403);
+    assert.equal(expired.code, 'PASSWORD_EXPIRED');
+  });
 }

@@ -7,9 +7,14 @@ import { emailLoginService, CreateEmailLoginInput } from './email-login.service'
 
 for (const fail of [false, true]) {
   test(`work-order email ${fail ? 'failure revokes credential' : 'delivers recipient link'} without logging it`, async t => {
-    const previous = process.env.EMAIL_LOGIN_ENABLED;
+    const previous = { ...process.env };
     process.env.EMAIL_LOGIN_ENABLED = 'true';
-    t.after(() => { if (previous === undefined) delete process.env.EMAIL_LOGIN_ENABLED; else process.env.EMAIL_LOGIN_ENABLED = previous; });
+    process.env.EMAIL_LOGIN_APP_URL = 'https://example.test/cmms/';
+    t.after(() => {
+      for (const key of ['EMAIL_LOGIN_ENABLED', 'EMAIL_LOGIN_APP_URL']) {
+        if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
+      }
+    });
     const secret = 'sensitive-email-credential';
     let logged: any;
     let delivered: any;

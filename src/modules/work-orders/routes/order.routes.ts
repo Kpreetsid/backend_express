@@ -6,7 +6,6 @@ import { validateParamId } from '@common/middlewares/validate.middleware';
 import { processUploadedFiles } from '@modules/upload/routes/upload.routes';
 import { workOrderValidator, updateWorkOrderValidator, workOrderStatusValidator } from '@modules/work-orders/validators/workOrder.validator';
 import { validate } from '@common/middlewares/validator.middleware';
-import { payloadCryptoMultipartMiddleware } from '@common/middlewares/payload-crypto.middleware';
 import { idempotencyMiddleware } from '@common/middlewares/idempotency.middleware';
 
 export default (router: express.Router) => {
@@ -44,7 +43,7 @@ export default (router: express.Router) => {
     orderRouter.put('/:id', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), updateWorkOrderValidator, validate, orderController.updateOrder);
     orderRouter.patch('/:id', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), updateWorkOrderValidator, validate, orderController.updateOrderSubmitData);
     orderRouter.delete('/:id', validateParamId, hasRolePermission('workOrder', 'delete_work_order'), orderController.remove);
-    orderRouter.post('/:id/attachments', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), (req, res, next) => { req.params.folderName = 'work_order'; next(); }, processUploadedFiles, payloadCryptoMultipartMiddleware, orderController.uploadAttachments);
+    orderRouter.post('/:id/attachments', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), (req, res, next) => { req.params.folderName = 'work_order'; next(); }, processUploadedFiles, orderController.uploadAttachments);
     const commentRouter = express.Router({ mergeParams: true });
     orderRouter.use("/:id/comments", commentsRoutes(commentRouter));
     router.use('/orders', orderRouter);

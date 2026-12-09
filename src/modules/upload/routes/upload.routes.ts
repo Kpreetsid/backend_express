@@ -7,7 +7,6 @@ import path from 'path';
 import { uploadFilesService } from '@modules/upload/middlewares/upload.multer';
 import { payloadCryptoMultipartMiddleware } from '@common/middlewares/payload-crypto.middleware';
 import { enforceUploadPermission } from '@common/middlewares/upload-permission.middleware';
-import { enforceUploadSignatures } from '@modules/upload/middlewares/upload-signature';
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
@@ -47,9 +46,14 @@ export const processUploadedFiles = (req: express.Request, res: express.Response
     }
     try {
       const { folderName } = req.params as { folderName?: string };
+      // Verify plaintext bytes rather than the authenticated transport envelope.
+      await new Promise<void>((resolve, reject) => {
+        payloadCryptoMultipartMiddleware(req, res, error => error ? reject(error) : resolve());
+      });
       await uploadFilesService.validateStoredUploads(files, folderName);
       next();
     } catch (error) {
+      await uploadFilesService.cleanupStoredUploads(files);
       next(error);
     }
   });
@@ -57,9 +61,9 @@ export const processUploadedFiles = (req: express.Request, res: express.Response
 
 export default (): express.Router => {
     router.use(rateLimiter.uploadLimiter);
-    router.post('/', enforceUploadPermission, processUploadedFiles, enforceUploadSignatures, payloadCryptoMultipartMiddleware, uploadController.uploadController);
+    router.post('/', enforceUploadPermission, processUploadedFiles, uploadController.uploadController);
     router.post('/baseImage', enforceUploadPermission, uploadController.uploadBaseImage);
     router.post('/baseImage/:folderName', enforceUploadPermission, uploadController.uploadBaseImage);
-    router.post('/:folderName', enforceUploadPermission, processUploadedFiles, enforceUploadSignatures, payloadCryptoMultipartMiddleware, uploadController.uploadController);
+    router.post('/:folderName', enforceUploadPermission, processUploadedFiles, uploadController.uploadController);
     return router;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { passwordExpiryNotice, nextPasswordExpiry } from './password-expiry';
+import { assertPasswordNotExpired, passwordExpiryNotice, nextPasswordExpiry } from './password-expiry';
 import { checkPasswordExpire } from '@common/middlewares/password-expire.middleware';
 import { usersService } from '@modules/users/services/user.service';
 
@@ -36,4 +36,14 @@ test('expiry middleware never blocks login or looks up credentials', async t => 
   assert.equal(error, undefined);
   assert.equal(calls, 1);
   assert.equal(lookups, 0);
+});
+
+
+test('password sign-in rejects expired or undated passwords but accepts a future deadline', () => {
+  const now = new Date('2026-10-19T05:00:00Z');
+  assert.doesNotThrow(() => assertPasswordNotExpired({ passwordExpiredAt: '2026-10-20' }, now));
+  assert.doesNotThrow(() => assertPasswordNotExpired({ createdAt: '2026-09-24' }, now));
+  assert.throws(() => assertPasswordNotExpired({ createdOn: '2026-04-01' }, now), { code: 'PASSWORD_EXPIRED', status: 403 });
+  assert.throws(() => assertPasswordNotExpired({ passwordExpiredAt: '2026-10-19' }, now), { code: 'PASSWORD_EXPIRED', status: 403 });
+  assert.throws(() => assertPasswordNotExpired({}, now), { code: 'PASSWORD_EXPIRED', status: 403 });
 });

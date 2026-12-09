@@ -107,7 +107,7 @@ class UsersService {
 
     let userDetails: any;
     try {
-      const newUser = new UserModel({ ...body, account_id });
+      const newUser = new UserModel({ ...body, account_id, passwordExpiredAt: nextPasswordExpiry() });
       userDetails = await newUser.save({ session });
       const roleDetails = await rolesService.createUserRole(body.user_role, userDetails, session);
       const safeUserDetails: any = userDetails.toObject();
