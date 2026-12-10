@@ -11,6 +11,12 @@ Use signature verification, configured algorithms/issuer/audience, expiry and cu
 
 Scope reads, writes, joins, cached responses and events by account/object access. Test anonymous, wrong account, forbidden role, inactive identity, expired/revoked/tampered token, stale permissions, refresh/logout and replay where affected. Never log tokens, OTPs, cookies, passwords or credential-bearing URLs. Existing safeguards need tests; this is not a security audit pass.
 
+## User role changes
+
+`usersService.updateUserDetails()` resets both stored permission maps (`data` and `roleMenu`) to the new role's creation defaults when `user_role` changes. Same-role/profile edits preserve custom grants. The reset updates the existing tenant/user permission record or creates it if missing; account permission caps continue to apply when effective permissions are calculated.
+
+Role changes require MongoDB transaction support (a replica set or supported sharded deployment). The user update and permission reset share one session and commit together. A standalone fallback returns 503 before either write for a role change, rather than risking stale admin grants from overlapping requests. Profile edits without a role change still work with the fallback. A failed transaction leaves the previous role and permissions intact; a detected concurrent role change returns 409 and requires retrying.
+
 ## Two-step password login
 
 src/user/authentication/authentication.routes.ts mounts POST /users/two-step/verify and /users/two-step/resend with distinct rate limiters and no-store headers. Inspect authentication.service.ts/controller.ts for initial issuance and response modes. src/user/two-step/ contains service, model, controller and mail adapter.

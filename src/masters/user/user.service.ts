@@ -1,5 +1,5 @@
 import { emailLoginService } from '../../user/email-login/email-login.service';
-import { UserModel, IUser, UserLoginPayload } from "../../models/user.model";
+import { UserModel, IUser, UserLoginPayload, USER_ROLES } from "../../models/user.model";
 import { MapUserAssetLocationModel } from "../../models/mapUserLocation.model";
 import { Request, Response, NextFunction } from 'express';
 import { passwordService } from '../../utils/bcrypt';
@@ -111,11 +111,43 @@ class UsersService {
   };
 
   async updateUserDetails(id: string, body: IUser) {
+    const requestedRole = body.user_role;
+    if (requestedRole !== undefined) {
+      if (typeof requestedRole !== 'string' || !USER_ROLES.includes(requestedRole.trim().toLowerCase())) {
+        throw Object.assign(new Error('Invalid user role'), { status: 400 });
+      }
+      body = { ...body, user_role: requestedRole.trim().toLowerCase() } as IUser;
+    }
     if (body.user_status === 'inactive' || (body as any).visible === false) {
       const current = await UserModel.findById(id);
       if (current) await emailLoginService.revokeUser(String(id), String(current.account_id), 'system', 'user-disabled');
     }
-    return await UserModel.findByIdAndUpdate(id, body, { returnDocument: 'after' });
+    if (requestedRole === undefined) {
+      return await UserModel.findByIdAndUpdate(id, body, { returnDocument: 'after' });
+    }
+    return await withTransaction(async session => {
+      const current = await UserModel.findOne({ _id: id }, null, { session });
+      if (!current) return null;
+      if (body.account_id && String(body.account_id) !== String(current.account_id)) {
+        throw Object.assign(new Error('Cannot change user account'), { status: 400 });
+      }
+      const roleChanged = current.user_role !== body.user_role;
+      if (roleChanged && !session) {
+        // Two documents must change together. The standalone fallback cannot
+        // safely serialize concurrent promotions and demotions across instances.
+        throw Object.assign(new Error('Changing user roles requires MongoDB transaction support. Configure a replica set and retry.'), { status: 503 });
+      }
+      // Reject a concurrent role change rather than resetting permissions for a stale role.
+      const updated = await UserModel.findOneAndUpdate(
+        { _id: id, account_id: current.account_id, user_role: current.user_role },
+        body, { returnDocument: 'after', session }
+      );
+      if (!updated) throw Object.assign(new Error('User changed. Please retry the update.'), { status: 409 });
+      if (roleChanged) {
+        await rolesService.resetUserRole(updated, session);
+      }
+      return updated;
+    });
   }
 
   async removeById(id: string) {
