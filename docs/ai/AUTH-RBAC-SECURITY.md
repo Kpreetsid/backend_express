@@ -13,9 +13,11 @@ Scope reads, writes, joins, cached responses and events by account/object access
 
 ## User role changes
 
+After a successful role change commits (or standalone reconciliation completes), the API emits `user_permissions_changed` with `{ accountId, userId }` to that user's authenticated Socket.IO room. The frontend treats this as an invalidation hint and fetches `/api/users/me`; permission data and credentials are not sent in the event. Request authentication continues to load current user/role data from the database. Disconnected clients use their existing foreground/30-second permission refresh fallback. Multiple API processes need a shared Socket.IO adapter for immediate delivery across processes.
+
 `usersService.updateUserDetails()` resets both stored permission maps (`data` and `roleMenu`) to the new role's creation defaults when `user_role` changes. Same-role/profile edits preserve custom grants. The reset updates the existing tenant/user permission record or creates it if missing; account permission caps continue to apply when effective permissions are calculated.
 
-Role changes require MongoDB transaction support (a replica set or supported sharded deployment). The user update and permission reset share one session and commit together. A standalone fallback returns 503 before either write for a role change, rather than risking stale admin grants from overlapping requests. Profile edits without a role change still work with the fallback. A failed transaction leaves the previous role and permissions intact; a detected concurrent role change returns 409 and requires retrying.
+Role changes use a shared transaction when supported and the existing sessionless fallback on standalone MongoDB. The fallback rechecks the current user after each permission write and reconciles a newer role change (up to five writes), so a late promotion does not leave its defaults after a completed demotion. On failure it conditionally restores its own user-role write, or reconciles the newer role without undoing another request. Standalone writes are not atomic across documents: process termination, persistent database failures or an ambiguous write outcome can still require repair. A detected conflicting update returns 409. Failed role-change recovery rebuilds creation defaults for the restored/current role and can replace its customized permissions. Same-role profile edits preserve custom permissions.
 
 ## Two-step password login
 

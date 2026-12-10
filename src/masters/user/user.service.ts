@@ -15,6 +15,7 @@ import { RoleMenuModel } from "../../models/userRoleMenu.model";
 
 import { withTransaction } from "../../utils/transaction.helper";
 import { subscriptionLimitService } from "../company/subscriptionLimit.service";
+import { emitUserPermissionsChanged } from '../../_config/socket';
 
 class UsersService {
 
@@ -125,18 +126,15 @@ class UsersService {
     if (requestedRole === undefined) {
       return await UserModel.findByIdAndUpdate(id, body, { returnDocument: 'after' });
     }
-    return await withTransaction(async session => {
+    let permissionsChanged = false;
+    const result = await withTransaction(async session => {
       const current = await UserModel.findOne({ _id: id }, null, { session });
       if (!current) return null;
       if (body.account_id && String(body.account_id) !== String(current.account_id)) {
         throw Object.assign(new Error('Cannot change user account'), { status: 400 });
       }
       const roleChanged = current.user_role !== body.user_role;
-      if (roleChanged && !session) {
-        // Two documents must change together. The standalone fallback cannot
-        // safely serialize concurrent promotions and demotions across instances.
-        throw Object.assign(new Error('Changing user roles requires MongoDB transaction support. Configure a replica set and retry.'), { status: 503 });
-      }
+      permissionsChanged = roleChanged;
       // Reject a concurrent role change rather than resetting permissions for a stale role.
       const updated = await UserModel.findOneAndUpdate(
         { _id: id, account_id: current.account_id, user_role: current.user_role },
@@ -144,10 +142,48 @@ class UsersService {
       );
       if (!updated) throw Object.assign(new Error('User changed. Please retry the update.'), { status: 409 });
       if (roleChanged) {
-        await rolesService.resetUserRole(updated, session);
+        if (session) {
+          await rolesService.resetUserRole(updated, session);
+        } else {
+          try {
+            return await this.synchronizeRoleMenu(updated);
+          } catch (error) {
+            // Restore only our role write; never undo a newer update from another request.
+            const rollbackFilter: any = { _id: id, account_id: current.account_id, user_role: updated.user_role };
+            const updatedAt = updated.get('updatedAt');
+            if (updatedAt) rollbackFilter.updatedAt = updatedAt;
+            await UserModel.findOneAndUpdate(
+              rollbackFilter, { $set: { user_role: current.user_role } }, { returnDocument: 'after' }
+            );
+            // An independently read menu may belong to an overlapping role
+            // transition. Rebuild current defaults instead of restoring it.
+            const latest = await UserModel.findOne({ _id: id, account_id: current.account_id });
+            if (latest) await this.synchronizeRoleMenu(latest);
+            throw error;
+          }
+        }
       }
       return updated;
     });
+    // Emit after the transaction commits (or standalone reconciliation finishes).
+    if (result && permissionsChanged) {
+      emitUserPermissionsChanged(String(result.account_id), String(result._id));
+    }
+    return result;
+  }
+
+  private async synchronizeRoleMenu(user: IUser): Promise<IUser> {
+    // Standalone MongoDB cannot commit both documents atomically. Recheck after
+    // every menu write so an older promotion cannot leave its defaults behind
+    // after a concurrent demotion has completed.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await rolesService.resetUserRole(user);
+      const latest = await UserModel.findOne({ _id: user._id, account_id: user.account_id });
+      if (!latest) throw Object.assign(new Error('User not found'), { status: 404 });
+      if (latest.user_role === user.user_role) return latest;
+      user = latest;
+    }
+    throw Object.assign(new Error('User role changed repeatedly. Please retry the update.'), { status: 409 });
   }
 
   async removeById(id: string) {
