@@ -5,6 +5,7 @@ import { redisConfig } from '@core/config/env.config';
 import * as redisClient from '@core/cache/redis.client';
 import { controllerCache } from '@core/cache/controller-cache.service';
 import { RedisUtils } from '@core/cache/redis.utils';
+import { responseCacheState } from './cache-freshness';
 import { tokenSessionStore } from '@core/auth/token-session-store';
 import { AccountModel } from '@modules/company/models/account.model';
 import { SettingsModel } from '@modules/settings/models/settings.model';
@@ -21,6 +22,8 @@ test('global Redis on caches both tenants, ignores legacy opt-outs, and keeps ke
   const saved = redisConfig.enabled;
   t.after(() => { redisConfig.enabled = saved; });
   redisConfig.enabled = true;
+  t.mock.method(responseCacheState, 'read', async () => 'fixture-epoch');
+  t.mock.method(responseCacheState, 'begin', async () => undefined);
   t.mock.method(redisClient, 'isRedisReady', () => true);
   const values = new Map<string, unknown>();
   const generations = new Map<string, string>();

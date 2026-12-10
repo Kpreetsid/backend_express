@@ -3,6 +3,7 @@ import { IScheduleMaster, SchedulerModel } from "@modules/maintenance/models/sch
 import { orderService } from "@modules/work-orders/services/order.service";
 import crypto from "crypto";
 import { WorkOrderModel } from '../../modules/work-orders/models/workOrder.model';
+import { withResponseCacheWrite } from '@core/cache/cache-freshness';
 import {
     addCalendarDays,
     addCalendarMonths,
@@ -176,7 +177,8 @@ class SchedulerService {
                         // Re-check the fresh document returned by the atomic lock. Another
                         // process may have completed this schedule after our initial read.
                         if (isScheduleDueOnDate(lockedSchedule, today)) {
-                            await this.executeSchedule(lockedSchedule, today);
+                            await withResponseCacheWrite(String(lockedSchedule.account_id),
+                                () => this.executeSchedule(lockedSchedule, today));
                         }
                     } finally {
                         clearInterval(heartbeat);

@@ -1,5 +1,5 @@
 import { PostModel } from '../../modules/communications/models/post.model';
-import { controllerCache } from '@core/cache/controller-cache.service';
+import { responseCacheState } from '@core/cache/cache-freshness';
 
 class PostPublishingService {
   private readonly batchSize = 500;
@@ -16,7 +16,13 @@ class PostPublishingService {
       .lean();
     if (!candidates.length) return 0;
 
+    const releases: Array<() => Promise<void>> = [];
     try {
+      const accounts = new Set(candidates.filter(post => post.account_id).map(post => String(post.account_id)));
+      for (const account of accounts) {
+        const release = await responseCacheState.begin(account);
+        if (release) releases.push(release);
+      }
       const result = await PostModel.bulkWrite(candidates.map(post => ({
         updateOne: {
           filter: {
@@ -44,8 +50,7 @@ class PostPublishingService {
       return Number(result.modifiedCount || 0);
     } finally {
       // An unordered write may commit some posts before returning an error.
-      const accounts = new Set(candidates.filter(post => post.account_id).map(post => String(post.account_id)));
-      await Promise.all([...accounts].map(account => controllerCache.invalidateForAccount(account, ['posts'])));
+      await Promise.all(releases.map(release => release()));
     }
   }
 }

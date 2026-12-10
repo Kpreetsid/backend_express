@@ -12,9 +12,6 @@ import { LocationModel } from '@modules/locations/models/location.model';
 import { locationService } from '../../locations/services/location.service';
 
 import { withTransaction } from "@common/utils/transaction.helper";
-import { Cacheable } from '@core/cache/decorators/cacheable.decorator';
-import { CacheKeys, CacheTTL } from '@core/cache/cache.keys';
-import { generateDeterministicObjectKey } from '@core/cache/cache-helper';
 import { subscriptionLimitService } from '@modules/company/services/subscriptionLimit.service';
 import { createReviewedAssetTrain } from './asset-train-creation';
 import { UserModel } from '@modules/users/models/user.model';
@@ -110,14 +107,8 @@ class AssetService {
     });
   }
 
-  @Cacheable((args) => {
-    const match = args[0] || {};
-    if (!match.account_id) return null; // Uncachable without account isolation
-    
-    // Completely hash the exact match query to prevent [object Object] generic duplication
-    const queryHash = generateDeterministicObjectKey(match);
-    return CacheKeys.assetListQuery(String(match.account_id), queryHash);
-  }, CacheTTL.ASSET_LIST)
+  // The controller owns the response cache; service reads must see fresh
+  // data, including during writes and on a controller cache miss.
   async getAllAssets(match: any) {
     const assetsData = await AssetModel.find(match).lean().populate([
         { path: 'locationId', model: "Schema_Location", select: 'id location_name location_type top_level parent_id visible assigned_to', match: { visible: true } },

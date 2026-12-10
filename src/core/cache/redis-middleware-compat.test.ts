@@ -12,6 +12,7 @@ import { payloadCryptoService } from '@common/utils/crypto.helper';
 import { accountFeatureService } from '@modules/company/services/accountFeature.service';
 import * as redisClient from './redis.client';
 import { controllerCache } from './controller-cache.service';
+import { responseCacheState } from './cache-freshness';
 
 test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYPASS', async t => {
   const saved = [redisConfig.enabled, { ...payloadCrypto }, auth.secret] as const;
@@ -24,6 +25,9 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
   Object.assign(payloadCrypto, { enabled: true, requestDecryptEnabled: true, responseEncryptEnabled: true, strictMode: true });
   redisConfig.enabled = true;
   let ready = true;
+  t.mock.method(responseCacheState, 'read', async () => 'fixture-epoch');
+  let releasedWrites = 0;
+  t.mock.method(responseCacheState, 'begin', async () => async () => { releasedWrites++; });
   let lookups = 0;
   const values = new Map<string, string>();
   const redis = {
@@ -47,6 +51,7 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
     res.json({ ok: true });
   });
   const path = '/api/cache-fixture';
+  const mutationPath = '/api/cache-mutation';
   const controller = controllerCache.withCache({
     getRead: (req: Request, res: express.Response) => {
       res.setHeader('Cache-Control', 'private, max-age=0');
@@ -63,6 +68,10 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
     getCookie: (_req: Request, res: express.Response) => {
       res.cookie('fixture', 'not-a-credential');
       res.json({ ok: true });
+    },
+    updateFixture: (req: Request, res: express.Response) => {
+      res.setHeader('ETag', '"8"');
+      res.status(201).json({ saved: req.body?.filter });
     }
   }, { namespace: 'compat-fixture', tags: [] });
   app.use('/api', (req, res, next) => {
@@ -73,6 +82,7 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
   });
   app.get(path, controller.getRead);
   app.post(path, controller.getRead);
+  app.post(mutationPath, controller.updateFixture);
   app.get('/api/version', controller.getVersion);
   app.get('/api/no-store', controller.getNoStore);
   app.get('/api/cookie', controller.getCookie);
@@ -87,10 +97,10 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
   const pieces = bootstrap.headers.getSetCookie().map(entry => entry.split(';')[0]);
   const cookie = pieces.join('; ');
   const csrf = decodeURIComponent(pieces.find(entry => entry.startsWith(cookieAuth.csrfCookieName + '='))!.split('=')[1]);
-  const requestShape = (method: string) => ({ method, originalUrl: path, headers: { accountid: accountId } }) as unknown as Request;
-  const decode = async (res: Response, method: string) => {
+  const requestShape = (method: string, url = path) => ({ method, originalUrl: url, headers: { accountid: accountId } }) as unknown as Request;
+  const decode = async (res: Response, method: string, url = path) => {
     assert.equal(res.headers.get('x-cmms-payload-encrypted'), 'v1');
-    const aad = payloadCryptoService.buildAad(requestShape(method), record,
+    const aad = payloadCryptoService.buildAad(requestShape(method, url), record,
       res.headers.get('x-cmms-crypto-timestamp')!, res.headers.get('x-cmms-crypto-nonce')!, true);
     const envelope = await res.json();
     assert(payloadCryptoService.isEnvelope(envelope));
@@ -115,12 +125,12 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
       await res.arrayBuffer();
     }
   }
-  const post = (includeCsrf: boolean) => {
+  const post = (includeCsrf: boolean, url = path) => {
     const timestamp = String(Date.now());
     const nonce = randomUUID();
     const body = payloadCryptoService.encryptJson({ filter: 'active' }, record,
-      payloadCryptoService.buildAad(requestShape('POST'), record, timestamp, nonce));
-    return fetch(base + path, {
+      payloadCryptoService.buildAad(requestShape('POST', url), record, timestamp, nonce));
+    return fetch(base + url, {
       method: 'POST', body: JSON.stringify(body), headers: {
         Cookie: cookie, accountid: accountId, 'Content-Type': 'application/json',
         'X-CMMS-Payload-Encrypted': 'v1', 'X-CMMS-Crypto-Key-Id': keyId,
@@ -143,6 +153,17 @@ test('cookies, CSRF and AES-GCM retain their behavior on Redis MISS, HIT and BYP
     assert.deepEqual(await decode(response, 'POST'), { filter: 'active' });
     if (mode !== 'enabled') assert.equal(lookups, count);
   }
+  ready = true;
+  redisConfig.enabled = true;
+  const deniedMutation = await post(false, mutationPath);
+  assert.equal(deniedMutation.status, 403);
+  await deniedMutation.arrayBuffer();
+  assert.equal(releasedWrites, 0);
+  const mutation = await post(true, mutationPath);
+  assert.equal(mutation.status, 201);
+  assert.equal(mutation.headers.get('etag'), '"8"');
+  assert.deepEqual(await decode(mutation, 'POST', mutationPath), { saved: 'active' });
+  assert.equal(releasedWrites, 1);
   Object.assign(payloadCrypto, { enabled: false });
   redisConfig.enabled = true;
   const plain = await get();

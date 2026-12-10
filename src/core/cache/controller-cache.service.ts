@@ -4,6 +4,7 @@ import { redisConfig } from '@core/config/env.config';
 import { canUseRedisForRequest, getRequestAccountId } from './request-cache-scope';
 import { RedisUtils } from './redis.utils';
 import { buildTagKey, cacheMetrics, invalidateGenerations, readGenerations } from './cache-generation';
+import { responseCacheState } from './cache-freshness';
 
 type CacheScope = 'account' | 'user';
 type ControllerMethod = (req: Request, res: Response, next: NextFunction) => Promise<any> | any;
@@ -16,7 +17,6 @@ interface ControllerCacheOptions {
   readMethods?: string[];
   mutationMethods?: string[];
   skipMethods?: string[];
-  mutationTags?: string[];
 }
 
 interface CachePayload {
@@ -82,7 +82,7 @@ const buildCacheKey = (
   const keyHash = hashValue(stableStringify(keyParts));
   const permissionVersion = String((req as any).accountPermissionVersion || 1);
   const dataScopeRole = scope === 'user' ? String((req as any).user?.user_role || 'unknown') : 'account';
-  return `${redisConfig.keyPrefix}:v4:${accountId}:${userId}:${dataScopeRole}:${permissionVersion}:${namespace}:${operation}:${keyHash}`;
+  return `${redisConfig.keyPrefix}:v5:${accountId}:${userId}:${dataScopeRole}:${permissionVersion}:${namespace}:${operation}:${keyHash}`;
 };
 
 import { generateDeterministicUrl } from './cache-helper';
@@ -92,6 +92,15 @@ const defaultKeyParts = (req: Request): unknown[] => [
   generateDeterministicUrl(req.originalUrl || req.url),
   req.body || {}
 ];
+
+async function readVersions(req: Request, tags: string[]): Promise<string[] | null> {
+  if (!canUseRedisForRequest(req)) return null;
+  const accountId = getRequestAccountId(req);
+  const epoch = await responseCacheState.read(accountId);
+  if (epoch === null) return null;
+  const versions = await readGenerations(accountId, tags);
+  return versions === null ? null : [epoch, ...versions];
+}
 
 class ControllerCacheService {
   private readonly inFlight = new Map<string, Promise<unknown>>();
@@ -112,7 +121,7 @@ class ControllerCacheService {
         }
 
         if (mutationMethods.has(property) || this.isMutationMethod(property)) {
-          return this.wrapMutationMethod(target, value as ControllerMethod, options);
+          return this.wrapMutationMethod(target, value as ControllerMethod);
         }
 
         return (value as ControllerMethod).bind(target);
@@ -133,7 +142,7 @@ class ControllerCacheService {
     const scope = options.scope ?? 'user';
     const tags = options.tags || [];
 
-    const generations = canUseRedisForRequest(req) ? await readGenerations(getRequestAccountId(req), tags) : null;
+    const generations = await readVersions(req, tags);
     if (!generations) {
       cacheMetrics.bypass++;
       return { value: await options.loader(), hit: false, bypass: true };
@@ -171,7 +180,13 @@ class ControllerCacheService {
   }
 
   async invalidateForAccount(accountId: string, tags: string[]): Promise<void> {
-    await invalidateGenerations(accountId, tags);
+    if (!accountId || !tags.length || !redisConfig.enabled) return;
+    const release = await responseCacheState.begin(accountId);
+    try {
+      await invalidateGenerations(accountId, tags);
+    } finally {
+      await release?.();
+    }
   }
 
   private wrapReadMethod<TController extends Record<string, any>>(
@@ -197,16 +212,27 @@ class ControllerCacheService {
 
   private wrapMutationMethod<TController extends Record<string, any>>(
     controller: TController,
-    method: ControllerMethod,
-    options: ControllerCacheOptions
+    method: ControllerMethod
   ): ControllerMethod {
     return async (req: Request, res: Response, next: NextFunction): Promise<any> => {
-      res.once('finish', () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          void this.invalidate(req, options.mutationTags || options.tags);
-        }
-      });
-      return method.apply(controller, [req, res, next]);
+      const release = await responseCacheState.begin(getRequestAccountId(req));
+      if (!release) return method.apply(controller, [req, res, next]);
+
+      // Wrapped mutations are buffered JSON/empty responses. Delay sending
+      // the already-serialized bytes, leaving crypto, ETags and headers alone.
+      const end = res.end;
+      let pending: unknown[] | undefined;
+      res.end = ((...args: unknown[]) => {
+        pending ??= args;
+        return res;
+      }) as Response['end'];
+      try {
+        return await method.apply(controller, [req, res, next]);
+      } finally {
+        await release();
+        res.end = end;
+        if (pending && !res.destroyed) Reflect.apply(end, res, pending);
+      }
     };
   }
 
@@ -218,7 +244,7 @@ class ControllerCacheService {
   }> {
     const scope = options.scope || 'user';
     const emptyPayload: CachePayload = { statusCode: 200, body: undefined };
-    const versions = canUseRedisForRequest(req) ? await readGenerations(getRequestAccountId(req), options.tags) : null;
+    const versions = await readVersions(req, options.tags);
 
     if (!versions) {
       cacheMetrics.bypass++;
