@@ -29,3 +29,5 @@
 | External service call | Secret handling, timeout, retry policy, actor/environment binding, safe logs |
 | Scheduled job | Unique execution, idempotency, repeat/run windows, dry-run test fixtures |
 | Caching | Tenant-specific key and invalidation, fail-open vs fail-closed decision |
+
+For local CMMS_API, transaction creation and MongoDB change streams have been removed. Use explicit compensation for multi-document failures and controller/service cache eviction plus TTLs; withTransaction is only a compatibility wrapper. See [standalone MongoDB](../ai/STANDALONE-MONGODB.md).

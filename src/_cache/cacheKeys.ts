@@ -1,80 +1,80 @@
 /**
  * CacheKeys — Centralized, human-readable, multi-tenant Redis key patterns.
  *
- * Pattern: cmms:{env}:{accountId}:{entity}:{id}
+ * Pattern: {configured-prefix}:{env}:{accountId}:{entity}:{id}
  * Example:  cmms:production:acc123:asset:asset456
  *
  * Keys are environment-isolated, tenant-isolated, and human-readable for easy
  * debugging via redis-cli.
  */
 
-const ENV = process.env.NODE_ENV || 'development';
+import { redisKey } from './redisKeys';
 
 export const CacheKeys = {
   /* ─────────── MASTERS ─────────── */
-  asset:              (accountId: string, id: string) => `cmms:${ENV}:${accountId}:asset:${id}`,
-  assetList:          (accountId: string)             => `cmms:${ENV}:${accountId}:asset:list`,
-  assetListQuery:     (accountId: string, queryHash: string) => `cmms:${ENV}:${accountId}:asset:list:query:${queryHash}`,
+  asset:              (accountId: string, id: string) => redisKey(accountId, 'asset', id),
+  assetList:          (accountId: string)             => redisKey(accountId, 'asset', 'list'),
+  assetListQuery:     (accountId: string, queryHash: string) => redisKey(accountId, 'asset', 'list', 'query', queryHash),
 
-  location:           (accountId: string, id: string) => `cmms:${ENV}:${accountId}:location:${id}`,
-  locationList:       (accountId: string)             => `cmms:${ENV}:${accountId}:location:list`,
+  location:           (accountId: string, id: string) => redisKey(accountId, 'location', id),
+  locationList:       (accountId: string)             => redisKey(accountId, 'location', 'list'),
 
-  user:               (accountId: string, id: string) => `cmms:${ENV}:${accountId}:user:${id}`,
-  userList:           (accountId: string)             => `cmms:${ENV}:${accountId}:user:list`,
+  user:               (accountId: string, id: string) => redisKey(accountId, 'user', id),
+  userList:           (accountId: string)             => redisKey(accountId, 'user', 'list'),
 
-  role:               (accountId: string)             => `cmms:${ENV}:${accountId}:role:list`,
+  role:               (accountId: string)             => redisKey(accountId, 'role', 'list'),
 
-  part:               (accountId: string, id: string) => `cmms:${ENV}:${accountId}:part:${id}`,
-  partList:           (accountId: string)             => `cmms:${ENV}:${accountId}:part:list`,
+  part:               (accountId: string, id: string) => redisKey(accountId, 'part', id),
+  partList:           (accountId: string)             => redisKey(accountId, 'part', 'list'),
 
-  equipment:          (accountId: string, id: string) => `cmms:${ENV}:${accountId}:equipment:${id}`,
-  equipmentList:      (accountId: string)             => `cmms:${ENV}:${accountId}:equipment:list`,
+  equipment:          (accountId: string, id: string) => redisKey(accountId, 'equipment', id),
+  equipmentList:      (accountId: string)             => redisKey(accountId, 'equipment', 'list'),
 
-  sops:               (accountId: string, id: string) => `cmms:${ENV}:${accountId}:sops:${id}`,
-  sopsList:           (accountId: string)             => `cmms:${ENV}:${accountId}:sops:list`,
+  sops:               (accountId: string, id: string) => redisKey(accountId, 'sops', id),
+  sopsList:           (accountId: string)             => redisKey(accountId, 'sops', 'list'),
 
-  formCategory:       (accountId: string)             => `cmms:${ENV}:${accountId}:formCategory:list`,
-  inspection:         (accountId: string)             => `cmms:${ENV}:${accountId}:inspection:list`,
-  observation:        (accountId: string)             => `cmms:${ENV}:${accountId}:observation:list`,
-  troubleshootGuide:  (accountId: string)             => `cmms:${ENV}:${accountId}:troubleshootGuide:list`,
-  floorMap:           (accountId: string)             => `cmms:${ENV}:${accountId}:floorMap:list`,
-  schedule:           (accountId: string)             => `cmms:${ENV}:${accountId}:schedule:list`,
+  formCategory:       (accountId: string)             => redisKey(accountId, 'formCategory', 'list'),
+  inspection:         (accountId: string)             => redisKey(accountId, 'inspection', 'list'),
+  observation:        (accountId: string)             => redisKey(accountId, 'observation', 'list'),
+  troubleshootGuide:  (accountId: string)             => redisKey(accountId, 'troubleshootGuide', 'list'),
+  floorMap:           (accountId: string)             => redisKey(accountId, 'floorMap', 'list'),
+  schedule:           (accountId: string)             => redisKey(accountId, 'schedule', 'list'),
 
   /* ─────────── WORK ─────────── */
-  workOrder:          (accountId: string, id: string) => `cmms:${ENV}:${accountId}:workOrder:${id}`,
-  workOrderList:      (accountId: string)             => `cmms:${ENV}:${accountId}:workOrder:list`,
-  workOrderDashboard: (accountId: string)             => `cmms:${ENV}:${accountId}:workOrder:dashboard`,
+  workOrder:          (accountId: string, id: string) => redisKey(accountId, 'workOrder', id),
+  workOrderList:      (accountId: string)             => redisKey(accountId, 'workOrder', 'list'),
+  workOrderDashboard: (accountId: string)             => redisKey(accountId, 'workOrder', 'dashboard'),
 
-  workRequest:        (accountId: string, id: string) => `cmms:${ENV}:${accountId}:workRequest:${id}`,
-  workRequestList:    (accountId: string)             => `cmms:${ENV}:${accountId}:workRequest:list`,
+  workRequest:        (accountId: string, id: string) => redisKey(accountId, 'workRequest', id),
+  workRequestList:    (accountId: string)             => redisKey(accountId, 'workRequest', 'list'),
 
-  workTemplate:       (accountId: string, id: string) => `cmms:${ENV}:${accountId}:workTemplate:${id}`,
-  workTemplateList:   (accountId: string)             => `cmms:${ENV}:${accountId}:workTemplate:list`,
+  workTemplate:       (accountId: string, id: string) => redisKey(accountId, 'workTemplate', id),
+  workTemplateList:   (accountId: string)             => redisKey(accountId, 'workTemplate', 'list'),
 
-  procedure:          (accountId: string, id: string) => `cmms:${ENV}:${accountId}:procedure:${id}`,
-  procedureList:      (accountId: string)             => `cmms:${ENV}:${accountId}:procedure:list`,
+  procedure:          (accountId: string, id: string) => redisKey(accountId, 'procedure', id),
+  procedureList:      (accountId: string)             => redisKey(accountId, 'procedure', 'list'),
 
-  instruction:        (accountId: string, id: string) => `cmms:${ENV}:${accountId}:instruction:${id}`,
-  instructionList:    (accountId: string)             => `cmms:${ENV}:${accountId}:instruction:list`,
+  instruction:        (accountId: string, id: string) => redisKey(accountId, 'instruction', id),
+  instructionList:    (accountId: string)             => redisKey(accountId, 'instruction', 'list'),
 
   /* ─────────── MAPPINGS ─────────── */
-  userAssetMapping:   (userId: string)               => `cmms:${ENV}:${userId}:mapping:asset`,
-  userLocationMapping:(userId: string)               => `cmms:${ENV}:${userId}:mapping:location`,
+  userAssetMapping:   (userId: string)               => redisKey(userId, 'mapping', 'asset'),
+  userLocationMapping:(userId: string)               => redisKey(userId, 'mapping', 'location'),
 
   /* ─────────── REPORTS ─────────── */
-  report:             (accountId: string, assetId: string) => `cmms:${ENV}:${accountId}:report:${assetId}`,
-  reportList:         (accountId: string)             => `cmms:${ENV}:${accountId}:report:list`,
+  report:             (accountId: string, assetId: string) => redisKey(accountId, 'report', assetId),
+  reportList:         (accountId: string)             => redisKey(accountId, 'report', 'list'),
 
   /* ─────────── NOTIFICATIONS ─────────── */
-  notificationList:   (userId: string)               => `cmms:${ENV}:${userId}:notification:list`,
+  notificationList:   (userId: string)               => redisKey(userId, 'notification', 'list'),
 
   /* ─────────── SETTINGS ─────────── */
-  settings:           (accountId: string)             => `cmms:${ENV}:${accountId}:settings`,
+  settings:           (accountId: string)             => redisKey(accountId, 'settings'),
 
-  /* ─────────── SECURITY (no env prefix — global blacklist) ─────────── */
-  jwtBlacklist:       (jti: string)                   => `cmms:blacklist:${jti}`,
-  otp:                (email: string)                 => `cmms:otp:${email}`,
-  passwordReset:      (email: string)                 => `cmms:reset:${email}`,
+  /* ─────────── SECURITY (deployment and environment scoped) ─────────── */
+  jwtBlacklist:       (jti: string)                   => redisKey('blacklist', jti),
+  otp:                (email: string)                 => redisKey('otp', email),
+  passwordReset:      (email: string)                 => redisKey('reset', email),
 } as const;
 
 /** TTL constants (in seconds) for each cache category */

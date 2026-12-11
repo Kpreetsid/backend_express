@@ -25,6 +25,8 @@ export interface IAccount extends Document {
   default_language?: string;
   sensor_uptime_email_mapping?: mongoose.Types.ObjectId;
   cookie_status?: string;
+  cache_revision?: number;
+  cache_active_writes?: number;
   two_step_auth_enabled?: boolean;
   two_step_auth_revision?: number;
   two_step_auth_updated_by?: mongoose.Types.ObjectId;
@@ -59,6 +61,8 @@ const accountSchema = new Schema<IAccount>(
     // Optional until recipients are first saved; existing accounts need no backfill.
     sensor_uptime_email_mapping: { type: Schema.Types.ObjectId, ref: 'Schema_SensorUptimeEmailRecipients' },
     default_language: { type: String, trim: true, default: 'en' },
+    cache_revision: { type: Number, default: 0, min: 0, select: false },
+    cache_active_writes: { type: Number, default: 0, min: 0, select: false },
     cookie_status: { type: String, trim: true, enum: COOKIES_ENUM, default: COOKIES_ENUM[1] },
     two_step_auth_enabled: { type: Boolean, default: false },
     two_step_auth_revision: { type: Number, default: 0, min: 0 },

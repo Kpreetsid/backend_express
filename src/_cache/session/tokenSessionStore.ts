@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { redisConfig } from '../../configDB';
-import { isRedisReady } from '../../_config/redis';
+import { getRedisClient, isRedisReady } from '../../_config/redis';
 import { RedisUtils } from '../../utils/redis.service';
+import { redisKey } from '../redisKeys';
 
 export type TokenPrincipalType = 'user' | 'refresh_token';
 
@@ -32,11 +33,29 @@ const hashToken = (token: string): string => crypto
   .update(token)
   .digest('hex');
 
-const accessKey = (token: string): string => `${redisConfig.keyPrefix}:session:access:${hashToken(token)}`;
-const refreshKey = (tokenHash: string): string => `${redisConfig.keyPrefix}:session:refresh:${tokenHash}`;
-const userSessionsKey = (accountId: string, userId: string): string => `${redisConfig.keyPrefix}:user-sessions:${accountId}:${userId}`;
+const accessKey = (token: string): string => redisKey('session', 'access', hashToken(token));
+const refreshKey = (tokenHash: string): string => redisKey('session', 'refresh', tokenHash);
+const userSessionsKey = (accountId: string, userId: string): string => redisKey('user-sessions', accountId, userId);
 
-const canUseSessionStore = (): boolean => redisConfig.enabled && redisConfig.sessionEnabled && isRedisReady();
+const addToUserSessionIndex = async (record: TokenSessionRecord, key: string, ttlSeconds: number): Promise<void> => {
+  if (!record.accountId || !record.userId || ttlSeconds <= 0) return;
+  const indexKey = userSessionsKey(record.accountId, record.userId);
+  const client = getRedisClient();
+  if (!client) return;
+  try {
+    await client.eval(
+      "redis.call('SADD', KEYS[1], ARGV[1]); local ttl = redis.call('TTL', KEYS[1]); local requested = tonumber(ARGV[2]); if ttl == -1 or ttl == -2 or ttl < requested then return redis.call('EXPIRE', KEYS[1], requested); end; return ttl",
+      1,
+      indexKey,
+      key,
+      String(ttlSeconds)
+    );
+  } catch {
+    console.warn('[tokenSessionStore] Redis session index update failed; continuing without index update');
+  }
+};
+
+const canUseSessionStore = (): boolean => redisConfig.enabled && isRedisReady();
 
 const normalizeRecord = (record: TokenSessionRecord): TokenSessionRecord => ({
   ...record,
@@ -46,16 +65,14 @@ const normalizeRecord = (record: TokenSessionRecord): TokenSessionRecord => ({
   expiresAt: new Date(record.expiresAt).toISOString()
 });
 
-const isExpired = (record: TokenSessionRecord): boolean => new Date(record.expiresAt).getTime() <= Date.now();
-
-const addToUserSessionIndex = async (record: TokenSessionRecord, key: string, ttlSeconds: number): Promise<void> => {
-  if (!record.accountId || !record.userId || ttlSeconds <= 0) {
-    return;
-  }
-
-  const indexKey = userSessionsKey(record.accountId, record.userId);
-  await RedisUtils.addToSet(indexKey, key);
-  await RedisUtils.expire(indexKey, ttlSeconds);
+const isValidSessionRecord = (value: unknown, principalType: TokenPrincipalType): value is TokenSessionRecord => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Partial<TokenSessionRecord>;
+  const expiresAt = new Date(record.expiresAt as string).getTime();
+  return typeof record.userId === 'string' && record.userId.length > 0
+    && typeof record.accountId === 'string' && record.accountId.length > 0
+    && record.principalType === principalType
+    && Number.isFinite(expiresAt) && expiresAt > Date.now();
 };
 
 const removeFromUserSessionIndex = async (record: TokenSessionRecord | null, key: string): Promise<void> => {
@@ -77,14 +94,13 @@ export const tokenSessionStore = {
     }
 
     const key = accessKey(token);
-    const record = await RedisUtils.get<TokenSessionRecord>(key);
+    const record = await RedisUtils.get<unknown>(key);
     if (!record) {
       return null;
     }
 
-    if (isExpired(record)) {
+    if (!isValidSessionRecord(record, 'user')) {
       await RedisUtils.delete(key);
-      await removeFromUserSessionIndex(record, key);
       return null;
     }
 
@@ -128,14 +144,13 @@ export const tokenSessionStore = {
     }
 
     const key = refreshKey(tokenHash);
-    const record = await RedisUtils.get<TokenSessionRecord>(key);
+    const record = await RedisUtils.get<unknown>(key);
     if (!record) {
       return null;
     }
 
-    if (isExpired(record)) {
+    if (!isValidSessionRecord(record, 'refresh_token')) {
       await RedisUtils.delete(key);
-      await removeFromUserSessionIndex(record, key);
       return null;
     }
 

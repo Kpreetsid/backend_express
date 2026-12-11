@@ -325,4 +325,4 @@ class AssetReportController {
   };
 }
 
-export const assetReportController = controllerCache.withCache(new AssetReportController(), { namespace: 'reports', ttlSeconds: 60, tags: ['reports', 'assets', 'locations', 'work-orders'] });
+export const assetReportController = controllerCache.withCache(new AssetReportController(), { namespace: 'reports', ttlSeconds: 60, tags: ['reports', 'assets', 'locations', 'work-orders'], readMethods: ['generateAssetReportPdf'], skipMethods: ['generateAssetReportPdf'] });

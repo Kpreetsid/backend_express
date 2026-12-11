@@ -1,6 +1,8 @@
 import Redis from 'ioredis';
 import { getRedisClient } from '../_config/redis';
 
+export const redisOperationMetrics = { errors: 0 };
+
 type RedisValue = string | number | boolean | null | Record<string, unknown> | unknown[];
 
 const serialize = (value: unknown): string => {
@@ -29,8 +31,9 @@ export class RedisUtils {
   }
 
   private static logError(operation: string, error: unknown): void {
-    const message = error instanceof Error ? error.message : 'Unknown Redis error';
-    console.error(`Redis ${operation} failed:`, message);
+    redisOperationMetrics.errors++;
+    // Redis errors may contain command arguments; do not print credentials or payloads.
+    console.warn(`Redis ${operation} failed; using the durable fallback`);
   }
 
   /* -------------------------- STRING -------------------------- */
@@ -43,7 +46,8 @@ export class RedisUtils {
 
     try {
       const data = serialize(value);
-      if (ttlSeconds && ttlSeconds > 0) {
+      if (ttlSeconds !== undefined && (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0)) return;
+      if (ttlSeconds !== undefined) {
         await client.set(key, data, 'EX', ttlSeconds);
         return;
       }
@@ -120,7 +124,7 @@ export class RedisUtils {
     }
 
     try {
-      return client.ttl(key);
+      return await client.ttl(key);
     } catch (error: unknown) {
       this.logError('ttl', error);
       return null;
@@ -346,7 +350,7 @@ export class RedisUtils {
     }
 
     try {
-      return client.incr(key);
+      return await client.incr(key);
     } catch (error: unknown) {
       this.logError('incr', error);
       return null;
@@ -360,7 +364,7 @@ export class RedisUtils {
     }
 
     try {
-      return client.decr(key);
+      return await client.decr(key);
     } catch (error: unknown) {
       this.logError('decr', error);
       return null;

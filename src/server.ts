@@ -8,28 +8,42 @@ import { connectDB, disconnectDB } from "./_db";
 import { initJobScheduler } from "./cron";
 import { initSocket } from "./_config/socket";
 import { connectRedis, disconnectRedis } from "./_config/redis";
-import { initChangeStreams } from "./_cache/changeStream";
 import { UserLogConsumer } from "./_cache/streams/userLogConsumer";
+import { UserLogProducer } from "./_cache/streams/userLogProducer";
 
-const server = app.listen(hostDetails.port, async () => {
-  await connectDB();
-  await connectRedis();
-  await initChangeStreams(mongoose.connection); // CDC: auto-invalidates Redis on any MongoDB write
-  initSocket(server);
-  await initJobScheduler();
-  await UserLogConsumer.initialize(); // Start Redis Stream consumer loop for User Logs
-  console.log(`Server running on port http://${hostDetails.host}:${hostDetails.port}`);
+let startup: Promise<void> | undefined;
+let shuttingDown = false;
+let socketServer: ReturnType<typeof initSocket> | undefined;
+
+const server = app.listen(hostDetails.port, () => {
+  startup = startServices();
 });
 
+async function startServices(): Promise<void> {
+  await connectDB();
+  if (shuttingDown) return;
+  await connectRedis();
+  if (shuttingDown) return;
+  socketServer = initSocket(server);
+  await initJobScheduler();
+  if (shuttingDown) return;
+  await UserLogConsumer.initialize();
+  console.log(`Server running on port http://${hostDetails.host}:${hostDetails.port}`);
+}
+
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log("\nGracefully shutting down...");
-  UserLogConsumer.stop();
+  const requestsDrained = new Promise<void>(resolve => server.close(() => resolve()));
+  socketServer?.disconnectSockets(true);
+  await requestsDrained;
+  await startup;
+  await Promise.all([UserLogConsumer.stop(), UserLogProducer.drain()]);
   await disconnectRedis();
   await disconnectDB();
-  server.close(() => {
-    console.log("Server closed");
-    process.exit(0);
-  });
+  console.log("Server closed");
+  process.exit(0);
 };
 
 process.on("SIGINT", shutdown);

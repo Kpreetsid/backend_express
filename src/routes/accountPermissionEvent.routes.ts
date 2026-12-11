@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { permissionSync } from '../configDB';
 import { emitAccountPermissionsChanged } from '../_config/socket';
+import { cacheRevision } from '../_cache/cacheRevision';
 import { accountFeatureService } from '../masters/company/accountFeature.service';
 
 const isAuthorizedService = (providedKey: string): boolean => {
@@ -18,7 +19,7 @@ const isAuthorizedService = (providedKey: string): boolean => {
 export const accountPermissionEventRoutes = (): Router => {
   const router = Router();
 
-  router.post('/changed', (req, res) => {
+  router.post('/changed', async (req, res) => {
     const serviceKey = String(req.headers['x-internal-service-key'] || '');
     if (!isAuthorizedService(serviceKey)) {
       return res.status(401).json({ status: false, message: 'Unauthorized service request' });
@@ -31,6 +32,7 @@ export const accountPermissionEventRoutes = (): Router => {
     }
 
     accountFeatureService.clear(accountId);
+    await cacheRevision.invalidate(accountId);
     const delivered = emitAccountPermissionsChanged(accountId, accountPermissionVersion);
     return res.status(202).json({ status: true, data: { delivered } });
   });

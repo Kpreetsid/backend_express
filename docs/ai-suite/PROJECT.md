@@ -2,6 +2,10 @@
 
 > Local installation: read [CURRENT-WORKSPACE.md](CURRENT-WORKSPACE.md) first. This downloaded document describes inspected remote branch snapshots; current local source, package scripts and owning AGENTS.md take precedence. Paths and security controls below must be re-traced on the active branch.
 
+## Current local persistence and checks
+
+Refreshed 2026-12-11 on master at base HEAD 488affec6bc4fcd1d32127c62d45eb78e9f420ff. The local layout is src/masters, src/work, src/user and src/_config. MongoDB uses one DB_HOST/DB_PORT; change streams, DB_HOSTS, the stream enable switch and transaction attempts have been removed. Existing withTransaction callers execute once without a session or rollback. Cache freshness uses explicit eviction and TTLs; Redis log streams remain. See [standalone MongoDB](../ai/STANDALONE-MONGODB.md) and [current testing](../ai/TESTING.md). Commands below describe remote snapshots, not the current local package.
+
 ## Purpose and domains
 
 Customer backend: authentication, accounts/subscriptions/role permissions, assets and locations, equipment, work orders/requests, preventive schedules/inspections, parts/inventory, reports, notifications, uploads, knowledge-base published reader, processor integrations and jobs.

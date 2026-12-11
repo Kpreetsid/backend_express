@@ -1,5 +1,11 @@
 # Local source map and evidence
 
+## Current infrastructure update: 2026-12-11
+
+Reviewed master at base HEAD 488affec6bc4fcd1d32127c62d45eb78e9f420ff. Removed MongoDB change-stream listeners/registration, replica topology probing, DB_HOSTS and CACHE_CHANGE_STREAMS_ENABLED settings, and transaction/session creation. The legacy helper runs once without a session; explicit eviction and Redis log streams remain. Package metadata, startup, connection, helper callers and all repository Markdown files were scanned for affected guidance, commands, local links and stale snapshots. Canonical guidance and bundled references are synchronized. See STANDALONE-MONGODB.md for scope and validation limits.
+
+## Historical instruction setup (2026-11-12)
+
 The initial setup notes report inspection of CMMS_API on feature/two-step-auth at d55f2b46, 2026-11-12, with a clean worktree before setup. The subsequent instruction audit confirmed that branch/HEAD and found the instruction/docs/skill files untracked; the historical clean-state statement is not a description of the current checkout. No remote repository audit was repeated; historical links below are provenance supplied by the archive, not evidence for this branch.
 
 Local owners inspected: package.json, tsconfig.json, .gitignore, app.ts, server.ts, nonAuthRoutes.ts, DB bootstrap/ID plugin, work-order routes/controllers/services, validation/error middleware, idempotency/sync-version helpers, transaction fallback, upload routes/storage helpers, authenticated file mounts, cron registration, auth/session/Redis paths, email-login routes, two-step service/model/controller and authentication routes. Paths are relative to src/ where not root files.

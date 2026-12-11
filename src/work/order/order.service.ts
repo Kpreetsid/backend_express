@@ -4174,7 +4174,7 @@ class OrderService {
       let userDetails: IUser[] = [];
       if (userIdList.length > 0) {
         const userIds = helperService.validateObjectIds(userIdList);
-        userDetails = await UserModel.find({ _id: { $in: userIds }, account_id: user.account_id }).session(session);
+        userDetails = await UserModel.find({ _id: { $in: userIds }, account_id: user.account_id }).session(session ?? null);
         if (userDetails.length !== new Set(userIds.map(String)).size) {
           throw Object.assign(new Error('Assigned user not found'), { status: 404 });
         }
@@ -4323,7 +4323,7 @@ class OrderService {
   async updateById(id: any, body: any, user: IUser, expectedVersion?: number, options: WorkOrderUpdateOptions = {}): Promise<any> {
     return await withTransaction(async (session) => {
       const orderFilter = { _id: id, account_id: user.account_id, visible: true };
-      const existingOrder: any = await WorkOrderModel.findOne(orderFilter).session(session);
+      const existingOrder: any = await WorkOrderModel.findOne(orderFilter).session(session ?? null);
       if (!existingOrder) {
         throw Object.assign(new Error('Work Order not found'), { status: 404 });
       }
@@ -4342,7 +4342,7 @@ class OrderService {
           const childOrders = await WorkOrderModel.find(
             { parentId: existingOrder._id, visible: true },
             { status: 1 }
-          ).session(session).lean();
+          ).session(session ?? null).lean();
           const childStatusSummary = this.buildChildStatusSummary(childOrders);
 
           if (Number(childStatusSummary.completed || 0) !== Number(childStatusSummary.total || 0)) {
@@ -4423,7 +4423,7 @@ class OrderService {
         }
       }
       const data = await WorkOrderModel.findOneAndUpdate(updateFilter, updatedData, { returnDocument: 'after', session });
-      if (!data) throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session));
+      if (!data) throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session ?? null));
 
       await this.logWorkOrderUpdateActivities(existingOrderSnapshot, data.toObject(), body, user, session, beforeAssignedUserIds);
       if (automaticSource) {
@@ -4583,7 +4583,7 @@ class OrderService {
         { returnDocument: 'after', session }
       );
       if (!updatedOrder && expectedVersion !== undefined) {
-        throw createSyncConflict(await WorkOrderModel.findById(id).session(session));
+        throw createSyncConflict(await WorkOrderModel.findById(id).session(session ?? null));
       }
       if (updatedOrder) {
         (updatedOrder as any).inventoryWarnings = inventoryResult.warnings;
@@ -4622,7 +4622,7 @@ class OrderService {
       const tenantId = user?.companyID || user?.account_id;
       const filter: any = { _id: id };
       if (tenantId) filter.account_id = tenantId;
-      const order: any = await WorkOrderModel.findOne(filter).session(session).lean();
+      const order: any = await WorkOrderModel.findOne(filter).session(session ?? null).lean();
       if (!order) {
         throw Object.assign(new Error('Work Order not found or unauthorized'), { status: 404 });
       }
@@ -4655,7 +4655,7 @@ class OrderService {
       const tenantId = user?.companyID || user?.account_id;
       const filter: any = { _id: id };
       if (tenantId) filter.account_id = tenantId;
-      const order: any = await WorkOrderModel.findOne(filter).session(session).lean();
+      const order: any = await WorkOrderModel.findOne(filter).session(session ?? null).lean();
       if (!order) {
         throw Object.assign(new Error('Work Order not found or unauthorized'), { status: 404 });
       }
