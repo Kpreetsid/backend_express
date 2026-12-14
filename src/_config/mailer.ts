@@ -13,34 +13,58 @@ interface MailPayload {
   to: string;
   subject: string;
   html: string;
+  text?: string;
   sensitive?: boolean;
+}
+
+export function createMailTransportOptions() {
+  const secure = mailCredential.port === 465;
+  return {
+    host: mailCredential.host,
+    port: mailCredential.port,
+    secure,
+    requireTLS: !secure,
+    tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' as const },
+    auth: {
+      user: mailCredential.user,
+      pass: mailCredential.pass
+    },
+    logger: false,
+    debug: false,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000
+  };
+}
+
+export function renderMailTemplate(template: string, data: Record<string, string>): string {
+  let html = template;
+  for (const key in data) {
+    html = html.replaceAll(`{{${key}}}`, escape(String(data[key] ?? '')));
+  }
+  return html;
 }
 
 export class MailerService {
   private readonly transporter: Transporter;
 
   constructor() {
-    this.transporter = nodemailer.createTransport({
-      host: mailCredential.host,
-      port: mailCredential.port,
-      tls: { rejectUnauthorized: false },
-      auth: {
-        user: mailCredential.user,
-        pass: mailCredential.pass
-      }
-    });
+    this.transporter = nodemailer.createTransport(createMailTransportOptions());
   }
 
-  private async send({ to, subject, html, sensitive = false }: MailPayload): Promise<void> {
+  private async send({ to, subject, html, text, sensitive = false }: MailPayload): Promise<void> {
     const mailLog: IMailLog = new MailLogModel({ to, subject, html: sensitive ? '[Verification content redacted]' : html });
     try {
-      await this.transporter.verify();
-      console.log('Mail verified');
       const info = await this.transporter.sendMail({
         from: `Presage Insights <${mailCredential.from}>`,
+        ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
         to,
         subject,
-        html
+        text: text || this.stripHtml(html),
+        html,
+        headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
       });
       if (!sensitive) mailLog.messageId = info.messageId;
       if (!sensitive) mailLog.mailInfo = info;
@@ -62,11 +86,7 @@ export class MailerService {
   }
 
   private replace(template: string, data: Record<string, string>): string {
-    let html = template;
-    for (const key in data) {
-      html = html.replaceAll(`{{${key}}}`, data[key]);
-    }
-    return html;
+    return renderMailTemplate(template, data);
   }
 
   private getFullName(user: any): string {

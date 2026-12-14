@@ -28,7 +28,7 @@ export function createTwoStepMailer(createTransport: TransportFactory = nodemail
         // writes message bodies/SMTP responses to mail_logs.
         const transporter = createTransport({
           host: mailCredential.host, port: mailCredential.port,
-          secure: mailCredential.port === 465, requireTLS: true,
+          secure: mailCredential.port === 465, requireTLS: mailCredential.port !== 465,
           tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
           auth: { user: mailCredential.user, pass: mailCredential.pass },
           logger: false, debug: false, disableFileAccess: true, disableUrlAccess: true,
@@ -36,6 +36,7 @@ export function createTwoStepMailer(createTransport: TransportFactory = nodemail
         });
         const info = await transporter.sendMail({
           from: `Presage Insights <${mailCredential.from}>`, to: email,
+          ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
           subject: 'Your Presage CMMS login verification code',
           ...message,
           sensitive: true

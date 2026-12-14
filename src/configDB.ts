@@ -121,10 +121,11 @@ export const redisConfig = {
 
 export const mailCredential = {
   host: process.env.MAIL_HOST!,
-  port: parseInt(process.env.MAIL_PORT!),
+  port: envNumber(process.env.MAIL_PORT, 2525),
   user: process.env.MAIL_USER!,
   pass: process.env.MAIL_PASS!,
   from: process.env.MAIL_FROM!,
+  replyTo: process.env.MAIL_REPLY_TO || process.env.MAIL_FROM!,
   loginUrl: process.env.MAIL_LOGIN_URL!
 };
 
