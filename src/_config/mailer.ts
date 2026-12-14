@@ -64,7 +64,7 @@ export class MailerService {
         subject,
         text: text || this.stripHtml(html),
         html,
-        headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
+        headers: { IsTransactional: 'True', 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
       });
       if (!sensitive) mailLog.messageId = info.messageId;
       if (!sensitive) mailLog.mailInfo = info;
