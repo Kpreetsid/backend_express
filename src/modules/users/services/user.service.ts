@@ -1,5 +1,5 @@
 import { emailLoginService } from '../../auth/email-login/email-login.service';
-import { UserModel, IUser, UserLoginPayload } from "@modules/users/models/user.model";
+import { UserModel, IUser, UserLoginPayload, USER_ROLES } from "@modules/users/models/user.model";
 import { MapUserAssetLocationModel } from "@modules/mappings/models/mapUserLocation.model";
 import { LocationModel } from '@modules/locations/models/location.model';
 import { Request, Response, NextFunction } from 'express';
@@ -18,6 +18,7 @@ import { buildLocationAccountFilter, buildMappedUserFilter, buildUserAccountFilt
 
 import { withTransaction } from "@common/utils/transaction.helper";
 import { subscriptionLimitService } from "@modules/company/services/subscriptionLimit.service";
+import { emitUserPermissionsChanged } from '@core/socket/socket.server';
 
 import { assertStrongPassword } from '../../../common/utils/password-policy.helper';
 
@@ -151,28 +152,45 @@ class UsersService {
   };
 
   async updateUserDetails(id: string, body: Partial<IUser>, accountId: any) {
+    if (body.user_role !== undefined) {
+      if (typeof body.user_role !== 'string' || !USER_ROLES.includes(body.user_role.trim().toLowerCase())) {
+        throw Object.assign(new Error('Invalid user role'), { status: 400 });
+      }
+      body = { ...body, user_role: body.user_role.trim().toLowerCase() as IUser['user_role'] };
+    }
     if (body.user_status === 'inactive' || (body as any).visible === false) await emailLoginService.revokeUser(id, String(accountId), 'system', 'user-disabled');
     const existing = await UserModel.findOne(buildUserAccountFilter(id, accountId)).lean();
     if (!existing) return null;
 
     const updated = await withTransaction(async (session) => {
       const user = await UserModel.findOneAndUpdate(
-        buildUserAccountFilter(id, accountId),
+        { ...buildUserAccountFilter(id, accountId), user_role: existing.user_role },
         { $set: body },
         { returnDocument: 'after', runValidators: true, session }
       );
-      if (!user) return null;
+      if (!user) throw Object.assign(new Error('User changed. Please retry the update.'), { status: 409 });
 
       if (body.user_role && body.user_role !== existing.user_role) {
         const roleMenu = await RoleManager.getRoleMenuData(body.user_role);
         const data = await PlatformControlManager.getRoleMenuData(body.user_role);
-        const roleDetails = await RoleMenuModel.findOneAndUpdate(
-          { user_id: user._id, account_id: accountId },
-          { $set: { roleMenu, data, updatedBy: body.updatedBy } },
-          { returnDocument: 'after', session }
-        );
-        if (!roleDetails) {
-          throw Object.assign(new Error('User authorization profile not found'), { status: 409 });
+        try {
+          const roleDetails = await RoleMenuModel.findOneAndUpdate(
+            { user_id: user._id, account_id: accountId },
+            { $set: { roleMenu, data, updatedBy: body.updatedBy } },
+            { returnDocument: 'after', session }
+          );
+          if (!roleDetails) throw Object.assign(new Error('User authorization profile not found'), { status: 409 });
+          if (!session) await this.synchronizeRoleMenu(user, accountId, body.updatedBy);
+        } catch (error) {
+          if (!session) {
+            const rollback: any = { ...buildUserAccountFilter(id, accountId), user_role: user.user_role };
+            const updatedAt = user.get('updatedAt');
+            if (updatedAt) rollback.updatedAt = updatedAt;
+            await UserModel.findOneAndUpdate(rollback, { $set: { user_role: existing.user_role } });
+            const latest = await UserModel.findOne(buildUserAccountFilter(id, accountId));
+            if (latest) await this.synchronizeRoleMenu(latest, accountId, body.updatedBy);
+          }
+          throw error;
         }
       }
       return user;
@@ -186,7 +204,22 @@ class UsersService {
       await tokenSessionStore.deleteUserSessions(String(accountId), String(id));
     }
 
+    if (updated && body.user_role !== undefined && body.user_role !== existing.user_role) {
+      emitUserPermissionsChanged(String(accountId), String(id));
+    }
+
     return updated;
+  }
+
+  private async synchronizeRoleMenu(user: IUser, accountId: any, actorId: any): Promise<void> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await rolesService.resetUserRole(user.user_role, user, actorId || user._id);
+      const latest = await UserModel.findOne(buildUserAccountFilter(user._id, accountId));
+      if (!latest) throw Object.assign(new Error('User not found'), { status: 404 });
+      if (latest.user_role === user.user_role) return;
+      user = latest;
+    }
+    throw Object.assign(new Error('User role changed repeatedly. Please retry the update.'), { status: 409 });
   }
 
   async removeById(id: string, accountId: any) {
