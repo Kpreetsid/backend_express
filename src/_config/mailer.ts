@@ -66,6 +66,7 @@ export class MailerService {
         html,
         headers: { IsTransactional: 'True', 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
       });
+      console.log(info);
       if (!sensitive) mailLog.messageId = info.messageId;
       if (!sensitive) mailLog.mailInfo = info;
       mailLog.status = 'success';
