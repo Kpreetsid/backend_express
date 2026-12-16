@@ -60,7 +60,7 @@ Use [skill ownership](docs/ai-suite/SKILL-ROUTING.md) to choose established proj
 - Analysis feature selections: `src/masters/analysisFeature/`. Trace the UI client when changing feature IDs or response shapes.
 - Shared context index: `../presage_project_context/00_INDEX.md`; deeper backend notes: `../presage_project_context/backend_express/`.
 - Current feature/function coverage: shared `03_COVERAGE_AUDIT.md` and backend `06_SOURCE_INVENTORY.json` / `06_SOURCE_INDEX.md`; search by symbol/path rather than loading the full catalogue.
-- Asset-train catalog/components: `src/catalog/` and `src/masters/asset/`. Guide viewing and separate internal publishing: `src/knowledge-base/`. Check the audit's unresolved Django child-component deletion contract before assuming that cross-service operation exists. No SAP adapter was found in the audited current `src/` tree.
+- Asset-train catalog/components: `src/catalog/` and `src/masters/asset/`. For authenticated guide browsing and PDF downloads, see `src/knowledge-base/knowledge-base.routes.ts`. Check the audit's unresolved Django child-component deletion contract before assuming that cross-service operation exists. No SAP adapter was found in the audited current `src/` tree.
 
 ## Implementation and checks
 

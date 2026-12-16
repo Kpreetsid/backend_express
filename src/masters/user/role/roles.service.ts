@@ -50,6 +50,20 @@ class RolesService {
     return await RoleMenuModel.findByIdAndUpdate(id, { ...body, updatedBy: user_id }, { returnDocument: 'after' });
   }
 
+  async resetUserRole(userData: IUser, session?: any): Promise<void> {
+    const data = await PlatformControlManager.getRoleMenuData(userData.user_role);
+    const roleMenu = await RoleManager.getRoleMenuData(userData.user_role);
+    // Replace both maps: merging would retain grants from the previous role.
+    await RoleMenuModel.updateOne(
+      { user_id: userData._id, account_id: userData.account_id },
+      {
+        $set: { data, roleMenu, updatedBy: userData.updatedBy || userData._id },
+        $setOnInsert: { createdBy: userData._id }
+      },
+      { upsert: true, runValidators: true, session }
+    );
+  }
+
   async removeById(id: any, user_id: any): Promise<any> {
     return await RoleMenuModel.findByIdAndUpdate(id, { updatedBy: user_id, visible: false }, { returnDocument: 'after' });
   }

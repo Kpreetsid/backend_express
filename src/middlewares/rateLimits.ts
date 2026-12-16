@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 class RateLimiterService {
   public readonly twoStepVerifyLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, 
-    limit: 50, 
+    limit: 500, 
     standardHeaders: true, 
     legacyHeaders: false,
     message: { 
@@ -15,7 +15,7 @@ class RateLimiterService {
 
   public readonly twoStepSendLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, 
-    limit: 20, 
+    limit: 200, 
     standardHeaders: true, 
     legacyHeaders: false,
     message: { 
@@ -27,7 +27,7 @@ class RateLimiterService {
 
   public readonly globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 3000,
+    max: 30000,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -39,7 +39,7 @@ class RateLimiterService {
 
   public readonly authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: 1000,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -52,7 +52,7 @@ class RateLimiterService {
 
   public readonly uploadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -64,7 +64,7 @@ class RateLimiterService {
 
   public readonly otpLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -76,7 +76,7 @@ class RateLimiterService {
 
   public readonly otpValidateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -88,7 +88,7 @@ class RateLimiterService {
 
   public readonly emailLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -100,7 +100,7 @@ class RateLimiterService {
 
   public readonly notificationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -112,7 +112,7 @@ class RateLimiterService {
 
   public readonly passwordResetLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -124,7 +124,7 @@ class RateLimiterService {
 
   public readonly passwordResetValidateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -136,7 +136,7 @@ class RateLimiterService {
 
   public readonly unauthorizedRequestLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 75,
+    max: 750,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -148,7 +148,7 @@ class RateLimiterService {
 
   public readonly reportLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 150,
+    max: 1500,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -160,7 +160,7 @@ class RateLimiterService {
 
   public readonly searchLimiter = rateLimit({
     windowMs: 1 * 60 * 1000,
-    max: 180,
+    max: 1800,
     standardHeaders: true,
     legacyHeaders: false,
     message: {

@@ -119,7 +119,9 @@ class OrderController {
         throw Object.assign(new Error('No data provided for update'), { status: 400 });
       }
 
-      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user, getExpectedSyncVersion(req));
+      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user, getExpectedSyncVersion(req), {
+        trackPlannedParts: true
+      });
       setSyncVersionEtag(res, data);
       res.status(200).send({ status: true, message: 'Work order updated successfully.', data });
     } catch (error) {
@@ -149,9 +151,6 @@ class OrderController {
         throw Object.assign(new Error('No files uploaded'), { status: 400 });
       }
 
-      const orders = await orderService.getAllOrders({ _id: orderId, account_id: user.account_id, visible: true });
-      const existingOrder = orders[0];
-
       const fileDataList = files.map((file: any) => ({
         originalName: file.originalname,
         type: file.mimetype,
@@ -163,8 +162,7 @@ class OrderController {
         size: file.size
       }));
 
-      const newFiles = [...(existingOrder.files || []), ...fileDataList];
-      await orderService.updateDataById(id, { files: newFiles }, user);
+      const newFiles = await orderService.appendAttachments(orderId, fileDataList, user, req.query.execution === 'true');
 
       res.status(200).send({ status: true, message: 'Attachments uploaded successfully.', data: newFiles });
     } catch (error) {
@@ -613,4 +611,9 @@ class OrderController {
   }
 }
 
-export const orderController = controllerCache.withCache(new OrderController(), { namespace: 'work-orders', ttlSeconds: 120, tags: ['work-orders', 'assets', 'locations', 'parts', 'requests'] });
+export const orderController = controllerCache.withCache(new OrderController(), {
+  namespace: 'work-orders',
+  ttlSeconds: 120,
+  tags: ['work-orders', 'assets', 'locations', 'parts', 'requests'],
+  skipMethods: ['getOrderById']
+});

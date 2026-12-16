@@ -74,8 +74,9 @@ class PartsService {
   }
 
   private getIssuedQuantity(part: any, status?: string): number {
-    const explicitActual = Number(part?.actualQuantity);
-    if (Number.isFinite(explicitActual) && explicitActual > 0) {
+    const actualQuantity = part?.actualQuantity;
+    const explicitActual = Number(actualQuantity);
+    if (actualQuantity != null && actualQuantity !== '' && Number.isFinite(explicitActual) && explicitActual >= 0) {
       return explicitActual;
     }
     return this.isCompletedStatus(status) ? this.getEstimatedQuantity(part) : 0;

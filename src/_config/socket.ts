@@ -19,6 +19,12 @@ let socketServer: Server | null = null;
 
 const accountRoom = (accountId: string): string => `account:${accountId}`;
 
+export const emitUserPermissionsChanged = (accountId: string, userId: string): boolean => {
+  if (!socketServer) return false;
+  socketServer.to(userId).emit('user_permissions_changed', { accountId, userId });
+  return true;
+};
+
 export const emitAccountPermissionsChanged = (accountId: string, accountPermissionVersion: number): boolean => {
   if (!socketServer) {
     return false;

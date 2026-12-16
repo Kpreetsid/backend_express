@@ -1,0 +1,82 @@
+{
+  "master_dashboard": { "level": 0, "view": true },
+  "cmms": { "level": 1, "parent": "master_dashboard", "view": true },
+  "floor_map": { "level": 1, "parent": "master_dashboard", "view": true },
+  "pdm": { "level": 1, "parent": "master_dashboard", "view": false },
+  "pdm_location_filter": { "level": 1, "parent": "master_dashboard", "view": false },
+  "floor_map_health": { "level": 1, "parent": "master_dashboard", "view": false },
+
+  "master_asset": { "level": 0, "view": true },
+  "asset": { "level": 1, "parent": "master_asset", "view": true },
+  "child_asset": { "level": 1, "parent": "master_asset", "view": true },
+  "observation": { "level": 1, "parent": "master_asset", "view": true },
+  "report_asset": { "level": 1, "parent": "master_asset", "view": true },
+  "asset_sensors": { "level": 1, "parent": "master_asset", "view": false },
+  "endpoint": { "level": 1, "parent": "master_asset", "view": false },
+  "attach_sensor": { "level": 1, "parent": "master_asset", "view": false },
+  "config": { "level": 1, "parent": "master_asset", "view": false },
+  "config_alarm": { "level": 1, "parent": "master_asset", "view": false },
+  "asset_alarms": { "level": 1, "parent": "master_asset", "view": false },
+  "pump_asset_health": { "level": 1, "parent": "master_asset", "view": false },
+  "ai_chatbot": { "level": 1, "parent": "master_asset", "view": false },
+  "asset_condition_monitoring": { "level": 1, "parent": "master_asset", "view": false },
+  "asset_signal_analysis": { "level": 1, "parent": "master_asset", "view": false },
+  "asset_energy_analysis": { "level": 1, "parent": "master_asset", "view": false },
+  "asset_performance": { "level": 1, "parent": "master_asset", "view": false },
+
+  "master_location": { "level": 0, "view": true },
+  "location": { "level": 1, "parent": "master_location", "view": true },
+  "child_location": { "level": 1, "parent": "master_location", "view": true },
+  "location_report": { "level": 1, "parent": "master_location", "view": true },
+  "location_floor_map": { "level": 1, "parent": "master_location", "view": true },
+
+  "master_work_order": { "level": 0, "view": true },
+  "work_order": { "level": 1, "parent": "master_work_order", "view": true },
+  "work_order_status": { "level": 1, "parent": "master_work_order", "view": true },
+  "comment_work_order": { "level": 1, "parent": "master_work_order", "view": true },
+  "parts_work_order": { "level": 1, "parent": "master_work_order", "view": true },
+
+  "master_work_request": { "level": 0, "view": true },
+  "work_request": { "level": 1, "parent": "master_work_request", "view": true },
+  "work_request_status": { "level": 1, "parent": "master_work_request", "view": true },
+
+  "master_preventive": { "level": 0, "view": true },
+  "preventive": { "level": 1, "parent": "master_preventive", "view": true },
+
+  "master_inspections": { "level": 0, "view": true },
+  "inspections": { "level": 1, "parent": "master_inspections", "view": true },
+
+  "master_form": { "level": 0, "view": true },
+  "form": { "level": 1, "parent": "master_form", "view": true },
+  "form_category": { "level": 1, "parent": "master_form", "view": true },
+
+  "master_library": { "level": 0, "view": true },
+  "work_order_templates": { "level": 1, "parent": "master_library", "view": true },
+  "procedures": { "level": 1, "parent": "master_library", "view": true },
+
+  "master_inventory": { "level": 0, "view": true },
+  "inventory": { "level": 1, "parent": "master_inventory", "view": true },
+
+  "master_posts": { "level": 0, "view": true },
+  "posts": { "level": 1, "parent": "master_posts", "view": true },
+
+  "master_admin_panel": { "level": 0, "view": true },
+  "users": { "level": 1, "parent": "master_admin_panel", "view": true },
+  "permission": { "level": 1, "parent": "master_admin_panel", "view": true },
+  "asset_mail": { "level": 1, "parent": "master_admin_panel", "view": false },
+  "analysis_feature_settings": { "level": 1, "parent": "master_admin_panel", "view": false },
+
+  "master_devices": { "level": 0, "view": false },
+  "peripheral_sensors": { "level": 1, "parent": "master_devices", "view": false },
+  "gateways": { "level": 1, "parent": "master_devices", "view": false },
+
+  "master_alarm": { "level": 0, "view": false },
+  "alarm_overview": { "level": 1, "parent": "master_alarm", "view": false },
+  "alarm_configuration": { "level": 1, "parent": "master_alarm", "view": false },
+
+  "master_report": { "level": 0, "view": false },
+  "reports_monitoring": { "level": 1, "parent": "master_report", "view": false },
+  "reports_health_monitoring": { "level": 1, "parent": "master_report", "view": false },
+  "reports_sensor_data_tracking": { "level": 1, "parent": "master_report", "view": false },
+  "oem_report": { "level": 1, "parent": "master_report", "view": false }
+}

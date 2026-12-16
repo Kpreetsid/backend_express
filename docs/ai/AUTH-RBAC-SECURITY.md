@@ -11,6 +11,14 @@ Use signature verification, configured algorithms/issuer/audience, expiry and cu
 
 Scope reads, writes, joins, cached responses and events by account/object access. Test anonymous, wrong account, forbidden role, inactive identity, expired/revoked/tampered token, stale permissions, refresh/logout and replay where affected. Never log tokens, OTPs, cookies, passwords or credential-bearing URLs. Existing safeguards need tests; this is not a security audit pass.
 
+## User role changes
+
+After a successful role change commits (or standalone reconciliation completes), the API emits `user_permissions_changed` with `{ accountId, userId }` to that user's authenticated Socket.IO room. The frontend treats this as an invalidation hint and fetches `/api/users/me`; permission data and credentials are not sent in the event. Request authentication continues to load current user/role data from the database. Disconnected clients use their existing foreground/30-second permission refresh fallback. Multiple API processes need a shared Socket.IO adapter for immediate delivery across processes.
+
+`usersService.updateUserDetails()` resets both stored permission maps (`data` and `roleMenu`) to the new role's creation defaults when `user_role` changes. Same-role/profile edits preserve custom grants. The reset updates the existing tenant/user permission record or creates it if missing; account permission caps continue to apply when effective permissions are calculated.
+
+Role changes use a shared transaction when supported and the existing sessionless fallback on standalone MongoDB. The fallback rechecks the current user after each permission write and reconciles a newer role change (up to five writes), so a late promotion does not leave its defaults after a completed demotion. On failure it conditionally restores its own user-role write, or reconciles the newer role without undoing another request. Standalone writes are not atomic across documents: process termination, persistent database failures or an ambiguous write outcome can still require repair. A detected conflicting update returns 409. Failed role-change recovery rebuilds creation defaults for the restored/current role and can replace its customized permissions. Same-role profile edits preserve custom permissions.
+
 ## Two-step password login
 
 src/user/authentication/authentication.routes.ts mounts POST /users/two-step/verify and /users/two-step/resend with distinct rate limiters and no-store headers. Inspect authentication.service.ts/controller.ts for initial issuance and response modes. src/user/two-step/ contains service, model, controller and mail adapter.
