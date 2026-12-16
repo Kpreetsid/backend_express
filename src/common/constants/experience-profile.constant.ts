@@ -1,4 +1,4 @@
-export const EXPERIENCE_PROFILES = ["standard_account", "oem"] as const;
+export const EXPERIENCE_PROFILES = ["standard_account", "oem", "cmms_only"] as const;
 
 export type ExperienceProfile = typeof EXPERIENCE_PROFILES[number];
 

@@ -20,8 +20,31 @@ import { UserModel } from '../../users/models/user.model';
 import { externalAPI } from '../../../core/config/env.config';
 import { requireProcessorBaseUrl } from '../../../common/utils/processor-url';
 import { buildChildComponent, componentIdentityForUpdate, deleteConfirmedChild } from './asset-component-management';
+<<<<<<< HEAD:src/modules/assets/services/asset.service.ts
 import { getComponentDefinition } from '../catalog/asset-train-catalog';
+=======
+import { getComponentDefinition } from '../../catalog/asset-train-catalog';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
+>>>>>>> origin/master:src/masters/asset/asset.service.ts
 class AssetService {
+  async validateAssignedUsers(accountId: any, rawUserIds: unknown, session?: any): Promise<string[]> {
+    if (!Array.isArray(rawUserIds) || !rawUserIds.length) {
+      throw Object.assign(new Error('Select at least one user.'), { status: 400 });
+    }
+    const userIds = [...new Set(rawUserIds.map((id: unknown) =>
+      String(helperService.validateObjectId(String(id)))
+    ))];
+    let query = UserModel.countDocuments({
+      _id: { $in: userIds.map(id => helperService.validateObjectId(id)) },
+      account_id: accountId
+    });
+    if (session) query = query.session(session);
+    if (await query !== userIds.length) {
+      throw Object.assign(new Error('One or more selected users are not available in this account.'), { status: 400 });
+    }
+    return userIds;
+  }
+
   async createChildComponent(rootId: string, body: any, accountId: any, userId: any, token: string) {
     requireProcessorBaseUrl(externalAPI.URL);
     const root = await AssetModel.findOne({ _id: rootId, account_id: accountId, visible: true }).lean();
@@ -297,6 +320,7 @@ class AssetService {
       await MapUserAssetLocationModel.deleteMany({ assetId: { $in: objectIds }, account_id }, { session });
       // Hide last so partial failures on standalone Mongo can be retried.
       await AssetModel.updateMany({ _id: { $in: objectIds }, account_id }, updateQuery, { session });
+<<<<<<< HEAD:src/modules/assets/services/asset.service.ts
       return true;
     });
   };
@@ -378,10 +402,95 @@ class AssetService {
       const filter: any = { _id: validatedId, visible: true };
       if (account_id) filter.account_id = account_id;
       const existingAsset: any = await AssetModel.findOne(filter).session(session).lean();
+=======
+      return true;
+    });
+  };
+
+  async deleteAsset(id: string): Promise<any> {
+    const childAssets = await AssetModel.find({ parent_id: id });
+    if (childAssets && childAssets.length > 0) {
+      for (const asset of childAssets) {
+        await mapUserToAssetService.removeAssetMapping(`${asset._id}`);
+      }
+      await AssetModel.deleteMany({ parent_id: id });
+    }
+    await mapUserToAssetService.removeAssetMapping(id);
+    return await AssetModel.deleteOne({ _id: id });
+  }
+
+  async getAssetDataSensorList(match: any): Promise<any> {
+    const data = await AssetModel.find(match).lean().populate([
+      { path: 'locationId', model: "Schema_Location", select: 'id location_name' },
+      { path: 'top_level_asset_id', model: "Schema_Asset", select: 'id asset_name' },
+      { path: 'account_id', model: "Schema_Account", select: 'id account_name' }
+    ]);
+    if (data.length === 0) {
+      throw Object.assign(new Error('No records found'), { status: 404 });
+    }
+    const result = data.map((doc: any) => {
+      doc = helperService.toPlainObject(doc);
+      return {
+        "asset_id": doc._id,
+        "asset_name": doc.asset_name,
+        "top_level_asset_id": doc.top_level_asset_id ? doc.top_level_asset_id._id : "",
+        "top_level_asset_name": doc.top_level_asset_id ? doc.top_level_asset_id?.asset_name : "NA",
+        "location_id": doc.locationId ? doc.locationId._id : "",
+        "location_name": doc.locationId ? doc.locationId.location_name : "NA",
+        "company_name": doc.account_id ? doc.account_id.account_name : "NA"
+      };
+    });
+    return result;
+  }
+
+  async createAssetOld(body: any, account_id: any, user_id: any): Promise<any> {
+    await this.validateAssignedUsers(account_id, body.userIdList);
+    await subscriptionLimitService.assertCanCreate(account_id, 'asset');
+    let assetClass = body.asset_class || 'class_3';
+    let topLevelAssetId = body.top_level_asset_id;
+
+    if (body.parent_id) {
+      const parentAsset: any = await AssetModel.findOne({
+        _id: helperService.validateObjectId(String(body.parent_id)),
+        account_id,
+        visible: true
+      }).lean();
+      if (!parentAsset) {
+        throw Object.assign(new Error('Parent asset not found'), { status: 404 });
+      }
+      if (parentAsset.asset_class) {
+        assetClass = parentAsset.asset_class;
+      }
+      if (!topLevelAssetId) {
+        topLevelAssetId = parentAsset.top_level ? parentAsset._id : (parentAsset.top_level_asset_id || parentAsset._id);
+      }
+    }
+
+    const data: any = new AssetModel({
+      ...body,
+      asset_class: assetClass,
+      top_level_asset_id: topLevelAssetId,
+      account_id,
+      createdBy: user_id
+    });
+    data.top_level_asset_id = data.top_level_asset_id ? data.top_level_asset_id : data._id;
+    return await data.save();
+  }
+
+  async updateAssetOld(id: any, body: any, user_id: any, account_id: any): Promise<any> {
+    return await withTransaction(async (session) => {
+      const validatedId = helperService.validateObjectId(String(id));
+      const existingAsset: any = await AssetModel.findOne({
+        _id: validatedId,
+        account_id,
+        visible: true
+      }).session(session).lean();
+>>>>>>> origin/master:src/masters/asset/asset.service.ts
       if (!existingAsset) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
       body = componentIdentityForUpdate(existingAsset, body);
+<<<<<<< HEAD:src/modules/assets/services/asset.service.ts
 
       let targetAssetClass = body.asset_class || existingAsset.asset_class || 'class_1';
 
@@ -642,3 +751,279 @@ class AssetService {
 }
 
 export const assetService = new AssetService();
+=======
+      const assignedUsers = await this.validateAssignedUsers(account_id, body.userIdList, session);
+
+      let targetAssetClass = body.asset_class || existingAsset.asset_class || 'class_1';
+
+      // If the asset is a child asset (has parent_id), inherit asset_class from parent
+      const parentId = body.parent_id || existingAsset.parent_id;
+      if (parentId) {
+        const parentAsset: any = await AssetModel.findOne({
+          _id: helperService.validateObjectId(String(parentId)),
+          account_id,
+          visible: true
+        }).session(session).lean();
+        if (!parentAsset) {
+          throw Object.assign(new Error("Parent asset not found"), { status: 404 });
+        }
+        if (parentAsset.asset_class) {
+          targetAssetClass = parentAsset.asset_class;
+          body.asset_class = targetAssetClass;
+        }
+      } else if (body.asset_class) {
+        targetAssetClass = body.asset_class;
+      }
+
+      await mapUserToAssetService.updateUserMapping(String(id), assignedUsers, [], [], session);
+      if (Array.isArray(body.alarmType)) {
+        await mapUserToAssetService.updateFlagOnAssetUpdate(String(id), assignedUsers, body.alarmType, session);
+      }
+
+      const updated = await AssetModel.findOneAndUpdate(
+        { _id: validatedId },
+        { ...body, asset_class: targetAssetClass, updatedBy: user_id },
+        { returnDocument: 'after', session }
+      );
+
+      // Cascade asset_class to all child and descendant assets
+      if (targetAssetClass) {
+        await this.updateAllChildAssetsClass(validatedId, targetAssetClass, user_id, session);
+      }
+
+      return updated;
+    });
+  }
+
+  async updateAllChildAssetsClass(parentId: any, asset_class: string, user_id: any, session?: any): Promise<any> {
+    const allChildIds = await this.getAllChildAssetIDs(parentId, session);
+    const parentIdStr = String(parentId);
+    const uniqueDescendantIds = [...new Set(allChildIds.filter(cid => String(cid) !== parentIdStr))];
+    const descendantIds = uniqueDescendantIds.map(cid => helperService.validateObjectId(String(cid)));
+
+    if (descendantIds.length > 0) {
+      return await AssetModel.updateMany(
+        { _id: { $in: descendantIds } },
+        { $set: { asset_class, updatedBy: user_id } },
+        { session }
+      );
+    }
+  }
+
+  async updateAllChildAssetsLocation(id: any, locationId: any, user_id: any): Promise<any> {
+    const childAssets = await AssetModel.find({ parent_id: id });
+    if (childAssets && childAssets.length > 0) {
+      for (const asset of childAssets) {
+        await this.updateAllChildAssetsLocation(`${asset._id}`, locationId, user_id);
+      }
+      return await AssetModel.updateMany({ parent_id: id }, { locationId: locationId, updatedBy: user_id });
+    }
+  }
+
+  async deleteAssetsById(assetId: any) {
+    const allChildIds = (await this.getAllChildAssetsRecursive(assetId, null)).map(c => c._id);
+    const idsToDelete = [assetId, ...allChildIds];
+    
+    for (const id of idsToDelete) {
+       await mapUserToAssetService.removeAssetMapping(id.toString());
+    }
+
+    await AssetModel.deleteMany({ _id: { $in: idsToDelete } });
+  }
+
+  async getAllChildAssetsRecursive(parentId: string, account_id: any): Promise<any[]> {
+    const match: any = { _id: helperService.validateObjectId(parentId), visible: true };
+    if (account_id) match.account_id = account_id;
+
+    const result = await AssetModel.aggregate([
+      { $match: match },
+      {
+        $graphLookup: {
+          from: AssetModel.collection.name,
+          startWith: '$_id',
+          connectFromField: '_id',
+          connectToField: 'parent_id',
+          as: 'children',
+          restrictSearchWithMatch: { visible: true, ...(account_id ? { account_id } : {}) }
+        }
+      }
+    ]);
+
+    return result.length > 0 ? result[0].children : [];
+  };
+  async makeAssetCopyRecursive(id: string, user_id: any, token: string, account_id: any, targetLocationId?: any, session?: any): Promise<any> {
+    const dataExists: any = await AssetModel.find({
+      _id: helperService.validateObjectId(String(id)),
+      account_id,
+      visible: true,
+    }).session(session);
+    if (!dataExists || dataExists.length === 0) return null;
+
+    const sourceAsset = dataExists[0].toObject();
+    const allChildren: any[] = await this.getAllChildAssetsRecursive(String(id), account_id);
+    const idMap: Record<string, any> = {};
+    
+    const originalTopLevelId = sourceAsset.top_level ? sourceAsset._id : sourceAsset.top_level_asset_id;
+    const parentForCopy = sourceAsset.parent_id ? sourceAsset.parent_id : undefined;
+
+    const newParentId = await this.makeAssetCopyByIdWithChildren(
+      sourceAsset,
+      user_id,
+      token,
+      account_id,
+      parentForCopy,
+      idMap,
+      null,
+      session,
+      targetLocationId
+    );
+
+    const newTopLevelId = sourceAsset.top_level ? newParentId : originalTopLevelId;
+    idMap[`${sourceAsset._id}`] = newParentId;
+
+    for (const child of allChildren) {
+      const childObj = child.toObject ? child.toObject() : child;
+      const newParent = idMap[childObj.parent_id?.toString()] || newParentId;
+      const newChildId = await this.makeAssetCopyByIdWithChildren(
+        childObj,
+        user_id,
+        token,
+        account_id,
+        newParent,
+        idMap,
+        newTopLevelId,
+        session,
+        targetLocationId
+      );
+      idMap[childObj._id.toString()] = newChildId;
+    }
+
+    await processorAPIService.setAssetHealthStatus(
+      [{ assetId: newParentId }, ...allChildren.map((c) => ({ assetId: idMap[c._id.toString()] }))],
+      account_id,
+      user_id,
+      token
+    );
+
+    return newParentId;
+  }
+
+  async cloneAssetsByLocation(oldLocationId: string, newLocationId: string, account_id: any, user_id: any, token: string, session?: any) {
+    const topLevelAssets = await AssetModel.find({
+      locationId: helperService.validateObjectId(oldLocationId),
+      $or: [
+        { parent_id: { $exists: false } },
+        { parent_id: null },
+        { top_level: true }
+      ],
+      visible: true,
+      account_id
+    }).session(session);
+
+    for (const asset of topLevelAssets) {
+      await this.makeAssetCopyRecursive(String(asset._id), user_id, token, account_id, newLocationId, session);
+    }
+  }
+
+  async makeAssetCopyByIdWithChildren(sourceAsset: any, user_id: any, token: string, account_id: any, newParentId?: any, idMap?: any, newTopLevelId?: any, session?: any, newLocationId?: any): Promise<any> {
+    return await withTransaction(async (innerSession) => {
+      const activeSession = session || innerSession;
+      await subscriptionLimitService.assertCanCreate(account_id, 'asset', 1, activeSession);
+      const { createdAt, updatedAt, _id, id, ...rest } = sourceAsset;
+      const cleanAsset = JSON.parse(JSON.stringify(rest));
+      delete cleanAsset._id;
+      delete cleanAsset.id;
+      delete cleanAsset.createdAt;
+      delete cleanAsset.updatedAt;
+      if (!cleanAsset.asset_name) cleanAsset.asset_name = "Unnamed Asset";
+      if (!cleanAsset.account_id) cleanAsset.account_id = account_id;
+      const baseName = (sourceAsset.asset_name || "Asset").replace(/\s-\s(Copy|\(\d+\))$/, "");
+      const existingCount = await AssetModel.countDocuments({
+        parent_id: newParentId || { $exists: false },
+        account_id,
+        asset_name: { $regex: `^${baseName} - Copy`, $options: "i" },
+        visible: true
+      }).session(activeSession);
+      const newName = existingCount > 0 ? `${baseName} - Copy (${existingCount + 1})` : `${baseName} - Copy`;
+      let topLevelRef: any = null;
+      if (sourceAsset.top_level) {
+        topLevelRef = undefined;
+      } else if (newTopLevelId) {
+        topLevelRef = newTopLevelId;
+      } else {
+        topLevelRef = sourceAsset.top_level_asset_id;
+      }
+      const newAssetData: any = {
+        ...cleanAsset,
+        asset_name: newName,
+        asset_type: sourceAsset.asset_type || "Other",
+        createdBy: user_id,
+        updatedBy: undefined,
+        account_id,
+        visible: true,
+        parent_id: newParentId ? helperService.validateObjectId(String(newParentId)) : undefined,
+        top_level_asset_id: topLevelRef,
+        locationId: newLocationId || sourceAsset.locationId
+      };
+      const newAsset = new AssetModel(newAssetData);
+      const savedAsset: any = await newAsset.save({ session: activeSession });
+      if (sourceAsset.top_level) {
+        savedAsset.top_level_asset_id = savedAsset._id;
+        await savedAsset.save({ session: activeSession });
+      }
+      let userList: any[] = [];
+      try {
+        const userMappings = await mapUserToAssetService.getDataByAssetId(`${sourceAsset.id || sourceAsset._id}`);
+        userList = userMappings.map((doc: any) => doc.userId).filter(Boolean);
+      } catch { }
+      try {
+        const endPointList: any = await processorAPIService.getEndPoints([`${sourceAsset.id || sourceAsset._id}`], token, user_id);
+        if (endPointList?.data?.length > 0) {
+          for (const item of endPointList.data) {
+            const newEndPointPayload = {
+              org_id: item.org_id,
+              point_name: item.point_name,
+              asset_id: savedAsset._id.toString(),
+              mount_location: item.mount_location,
+              rpm: item.rpm || "",
+              bsf: item.bsf || "",
+              ftf: item.ftf || "",
+              bpfo: item.bpfo || "",
+              bpfi: item.bpfi || "",
+              bearing_number: item.bearing_number || "",
+              parent_asset_id: newParentId || null
+            };
+            await processorAPIService.createEndPoint(newEndPointPayload, user_id, token);
+          }
+        }
+      } catch (err) {
+        console.error("Endpoint copy failed:", err);
+      }
+      if (userList.length > 0) {
+        const mappedData = userList.map((u: any) => ({
+          assetId: savedAsset._id,
+          userId: u,
+          account_id,
+          notifications: assetNotificationSettingsFromAlarmType(savedAsset.alarmType)
+        }));
+        await mapUserToAssetService.createMapUserAssets(mappedData, activeSession);
+
+        if (newLocationId) {
+          const locId = helperService.validateObjectId(String(newLocationId));
+          const userIds = userList.map(u => helperService.validateObjectId(String(u)));
+          for (const uId of userIds) {
+            await MapUserAssetLocationModel.updateOne(
+              { locationId: locId, userId: uId },
+              { $set: { locationId: locId, userId: uId, account_id } },
+              { upsert: true, session: activeSession }
+            );
+          }
+        }
+      }
+      return savedAsset._id;
+    }, session);
+  };
+}
+
+export const assetService = new AssetService();
+>>>>>>> origin/master:src/masters/asset/asset.service.ts

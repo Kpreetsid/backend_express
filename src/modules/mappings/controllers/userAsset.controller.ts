@@ -2,10 +2,18 @@ import { controllerCache } from '../../../core/cache/controller-cache.service';
 import { Request, Response, NextFunction } from 'express';
 import { mapUserToAssetService } from '../services/userAsset.service';
 import { get } from 'lodash';
+<<<<<<< HEAD:src/modules/mappings/controllers/userAsset.controller.ts
 import { IUser } from '../../users/models/user.model';
 import { helperService } from '../../../common/utils/helper';
 import { AssetModel } from '../../assets/models/asset.model';
 import { UserModel } from '../../users/models/user.model';
+=======
+import { IUser } from '../../models/user.model';
+import { helperService } from '../../utils/helper';
+import { AssetModel } from '../../models/asset.model';
+import { emailNotificationsFromLegacyFlags } from './notifications';
+import { patchUserNotifications } from '../userNotifications/userNotifications.service';
+>>>>>>> origin/master:src/transaction/mapUserAsset/userAsset.controller.ts
 
 class MapUserAssetController {
   constructor() {
@@ -107,6 +115,7 @@ class MapUserAssetController {
 
   async updateSendMailFlag(req: Request, res: Response, next: NextFunction): Promise<any> {
     try {
+<<<<<<< HEAD:src/modules/mappings/controllers/userAsset.controller.ts
       const user = get(req, "user", {}) as IUser;
       const userRole = String(user?.user_role || '').trim().toLowerCase();
       if (!user?._id || !['admin', 'super_admin', 'manager'].includes(userRole)) {
@@ -121,6 +130,26 @@ class MapUserAssetController {
         sendMail: item.alert || item.danger || item.critical
       }));
       await mapUserToAssetService.updateMappedUserFlags(validatedBody, user.account_id);
+=======
+      const { account_id } = get(req, 'user', {}) as IUser;
+      const body = Array.isArray(req.body) ? req.body : (req.body ? [req.body] : []);
+      if (!account_id) {
+        throw Object.assign(new Error('Authentication is required to update asset notifications'), { status: 401 });
+      }
+      if (!body.length) {
+        throw Object.assign(new Error('Provide asset notification updates'), { status: 400 });
+      }
+      for (const item of body) {
+        if (!item || typeof item.sendMail !== 'boolean'
+          || typeof item.alert !== 'boolean' || typeof item.danger !== 'boolean'
+          || typeof item.critical !== 'boolean') {
+          throw Object.assign(new Error('Each item must include sendMail and all email severity values as booleans'), { status: 400 });
+        }
+        await patchUserNotifications(String(account_id), String(item._id), {
+          notifications: { email: emailNotificationsFromLegacyFlags(item) }
+        });
+      }
+>>>>>>> origin/master:src/transaction/mapUserAsset/userAsset.controller.ts
       return res.status(200).json({ status: true, message: 'Asset mail notification settings updated successfully' });
     } catch (error) {
       next(error);

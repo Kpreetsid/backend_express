@@ -1,5 +1,10 @@
 import { Types } from 'mongoose';
+<<<<<<< HEAD:src/modules/assets/services/asset-component-management.ts
 import { getComponentDefinition } from '../catalog/asset-train-catalog';
+=======
+import { getComponentDefinition } from '../../catalog/asset-train-catalog';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
+>>>>>>> origin/master:src/masters/asset/asset-component-management.ts
 
 /** Manual additions create one direct child and never regenerate a train. */
 export function buildChildComponent(root: any, body: any, accountId: any, userId: any, mappings: any[]) {
@@ -28,7 +33,7 @@ export function buildChildComponent(root: any, body: any, accountId: any, userId
   const users = new Map(mappings.filter(row => row.userId).map(row => [String(row.userId), row]));
   const childMappings = [...users.values()].map(row => ({
     account_id: accountId, assetId: id, userId: row.userId,
-    alert: !!row.alert, danger: !!row.danger, critical: !!row.critical, sendMail: !!row.sendMail
+    notifications: assetNotificationSettingsFromAlarmType(root.alarmType)
   }));
   return { asset, mappings: childMappings };
 }

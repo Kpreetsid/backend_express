@@ -29,7 +29,15 @@ import { knowledgeBaseRoutes } from './modules/knowledge-base/routes/knowledge-b
 
 const app: Express = express();
 app.set('trust proxy', 1);
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(helmet({
+  contentSecurityPolicy: false,
+  hsts: false,
+  xContentTypeOptions: false,
+  referrerPolicy: false,
+  crossOriginOpenerPolicy: false,
+  xFrameOptions: false,
+  crossOriginResourcePolicy: false
+}));
 app.use(requestContextMiddleware());
 app.use(cors({ ...corsOptions, exposedHeaders: ['X-CMMS-Payload-Encrypted', 'X-CMMS-Crypto-Key-Id', 'X-CMMS-Crypto-Timestamp', 'X-CMMS-Crypto-Nonce', 'X-CMMS-Account-Encrypt-Payload', 'X-CMMS-Account-Encrypt-Response', 'X-Account-Permission-Version', 'ETag', 'Retry-After', 'Idempotency-Replayed'] }));
 app.use(cookieParser());

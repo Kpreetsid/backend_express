@@ -19,3 +19,23 @@ export function nextPasswordExpiry(now = new Date()): Date {
   local.setUTCDate(Math.min(day, lastDay));
   return new Date(local.getTime() - INDIA_OFFSET_MS);
 }
+
+export function assertPasswordNotExpired(user: {
+  passwordExpiredAt?: unknown;
+  createdAt?: unknown;
+  createdOn?: unknown;
+  get?: (path: string) => unknown;
+}, now = new Date()): void {
+  // Legacy createdOn is stored outside the current schema on hydrated users.
+  const created = user.createdAt || user.createdOn || user.get?.('createdOn');
+  const creationDate = created ? new Date(created as string | Date) : null;
+  const expiry = user.passwordExpiredAt || (
+    creationDate && Number.isFinite(creationDate.getTime()) ? nextPasswordExpiry(creationDate) : null
+  );
+  const validExpiry = expiry && Number.isFinite(new Date(expiry as string | Date).getTime());
+  if (!validExpiry || passwordExpiryNotice(expiry, now).passwordExpired) {
+    throw Object.assign(new Error('Your password has expired. Change it using email OTP before signing in.'), {
+      status: 403, code: 'PASSWORD_EXPIRED'
+    });
+  }
+}

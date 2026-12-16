@@ -76,12 +76,18 @@ class PartsService {
   }
 
   private getIssuedQuantity(part: any, status?: string): number {
+<<<<<<< HEAD:src/modules/inventory/services/parts.service.ts
     const rawActual = part?.actualQuantity;
     const hasActual = rawActual !== null && rawActual !== undefined
       && !(typeof rawActual === 'string' && rawActual.trim() === '');
     const explicitActual = Number(rawActual);
     // Explicit zero means no consumption. Only absent values use the legacy estimate.
     if (hasActual && Number.isFinite(explicitActual) && explicitActual >= 0) {
+=======
+    const actualQuantity = part?.actualQuantity;
+    const explicitActual = Number(actualQuantity);
+    if (actualQuantity != null && actualQuantity !== '' && Number.isFinite(explicitActual) && explicitActual >= 0) {
+>>>>>>> origin/master:src/masters/part/parts.service.ts
       return explicitActual;
     }
     return this.isCompletedStatus(status) ? this.getEstimatedQuantity(part) : 0;

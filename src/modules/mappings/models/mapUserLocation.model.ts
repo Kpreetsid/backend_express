@@ -8,6 +8,12 @@ export interface INotificationLevel {
   critical: boolean;
 };
 
+const defaultNotificationLevel = (): INotificationLevel => ({
+  alert: false,
+  danger: false,
+  critical: false
+});
+
 const notificationLevelSchema = new Schema<INotificationLevel>({
   alert: { type: Boolean, default: false },
   danger: { type: Boolean, default: false },
@@ -36,15 +42,23 @@ const MapUserLocationSchema = new Schema<IMapUserLocation>({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'UserModel', required: true },
   locationId: { type: mongoose.Schema.Types.ObjectId, ref: 'LocationModel' },
   assetId: { type: mongoose.Schema.Types.ObjectId, ref: 'AssetModel' },
-  sendMail: { type: Boolean, default: true },
-  alert: { type: Boolean, default: true },
-  danger: { type: Boolean, default: true },
-  critical: { type: Boolean, default: true },
+  sendMail: { type: Boolean },
+  alert: { type: Boolean },
+  danger: { type: Boolean },
+  critical: { type: Boolean },
   notifications: {
-    email: { type: notificationLevelSchema, default: () => ({}) },
-    push: { type: notificationLevelSchema, default: () => ({}) },
-    sms: { type: notificationLevelSchema, default: () => ({}) },
-    whatsapp: { type: notificationLevelSchema, default: () => ({}) }
+    type: {
+      email: { type: notificationLevelSchema, default: defaultNotificationLevel },
+      push: { type: notificationLevelSchema, default: defaultNotificationLevel },
+      sms: { type: notificationLevelSchema, default: defaultNotificationLevel },
+      whatsapp: { type: notificationLevelSchema, default: defaultNotificationLevel }
+    },
+    default: () => ({
+      email: defaultNotificationLevel(),
+      push: defaultNotificationLevel(),
+      sms: defaultNotificationLevel(),
+      whatsapp: defaultNotificationLevel()
+    })
   }
 }, {
   collection: MAP_USER_LOCATION_COLLECTION_NAME,

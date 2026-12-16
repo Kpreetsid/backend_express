@@ -1,4 +1,9 @@
+<<<<<<< HEAD:src/modules/users/constants/account-role-menu.constant.ts
 import { ExperienceProfile, normalizeExperienceProfile } from "../../../common/constants/experience-profile.constant";
+=======
+import cmmsOnlyAccountRoleMenu from "./cmmsOnlyAccountRoleMenu.json";
+import { EXPERIENCE_PROFILES, ExperienceProfile, normalizeExperienceProfile } from "./experienceProfile";
+>>>>>>> origin/master:src/_role/accountRoleMenu.ts
 
 export type Permission = {
   level: number;
@@ -95,7 +100,7 @@ export class RoleManager {
   }
 
   public static detectRoleMenuProfile(roleMenu: unknown): ExperienceProfile | null {
-    for (const profile of ["standard_account", "oem"] as const) {
+    for (const profile of EXPERIENCE_PROFILES) {
       if (this.roleMenuMatchesTemplate(roleMenu, this.getRoleMenu(profile))) {
         return profile;
       }
@@ -105,6 +110,9 @@ export class RoleManager {
 
   public static getRoleMenu(role: string = "standard_account"): RoleMenu {
     switch (normalizeExperienceProfile(role)) {
+      case "cmms_only": {
+        return this.cloneRoleMenu(cmmsOnlyAccountRoleMenu);
+      }
       case "standard_account": {
         return this.cloneRoleMenu(this.STANDARD_ACCOUNT_ROLES);
       }

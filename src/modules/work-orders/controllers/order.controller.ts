@@ -182,6 +182,7 @@ class OrderController {
         throw Object.assign(new Error('No data provided for update'), { status: 400 });
       }
 
+<<<<<<< HEAD:src/modules/work-orders/controllers/order.controller.ts
 
       if (Object.prototype.hasOwnProperty.call(body, 'status') && get(req, 'role.workOrder.update_work_order_status') !== true) {
         throw Object.assign(new Error('You do not have permission to update work-order status'), { status: 403 });
@@ -190,6 +191,11 @@ class OrderController {
       const data = await orderService.updateById(helperService.validateObjectId(String(id)), workOrderBody, user, getExpectedSyncVersion(req));
       const sapAcknowledgement = await sapMiddlewareClient.updateWorkOrder(data, sap);
       attachSapAcknowledgement(res, data, sapAcknowledgement);
+=======
+      const data = await orderService.updateById(helperService.validateObjectId(String(id)), body, user, getExpectedSyncVersion(req), {
+        trackPlannedParts: true
+      });
+>>>>>>> origin/master:src/work/order/order.controller.ts
       setSyncVersionEtag(res, data);
       res.status(200).send({ status: true, message: mutationMessage('updated', sapAcknowledgement), data, sapAcknowledgement });
     } catch (error) {
@@ -221,9 +227,6 @@ class OrderController {
         throw Object.assign(new Error('No files uploaded'), { status: 400 });
       }
 
-      const orders = await orderService.getAllOrders({ _id: orderId, account_id: user.account_id, visible: true });
-      const existingOrder = orders[0];
-
       const fileDataList = files.map((file: any) => ({
         originalName: file.originalname,
         type: file.mimetype,
@@ -235,8 +238,7 @@ class OrderController {
         size: file.size
       }));
 
-      const newFiles = [...(existingOrder.files || []), ...fileDataList];
-      await orderService.updateDataById(id, { files: newFiles }, user);
+      const newFiles = await orderService.appendAttachments(orderId, fileDataList, user, req.query.execution === 'true');
 
       res.status(200).send({ status: true, message: 'Attachments uploaded successfully.', data: newFiles });
     } catch (error) {
@@ -686,4 +688,9 @@ class OrderController {
   }
 }
 
-export const orderController = controllerCache.withCache(new OrderController(), { namespace: 'work-orders', ttlSeconds: 120, tags: ['work-orders', 'assets', 'locations', 'parts', 'requests'] });
+export const orderController = controllerCache.withCache(new OrderController(), {
+  namespace: 'work-orders',
+  ttlSeconds: 120,
+  tags: ['work-orders', 'assets', 'locations', 'parts', 'requests'],
+  skipMethods: ['getOrderById']
+});

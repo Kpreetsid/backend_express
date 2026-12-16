@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Request, Response, NextFunction } from 'express';
+<<<<<<< HEAD
 import { parseTtlSeconds } from '../../common/utils/ttl.helper';
 import { setAccessCookies, clearAuthCookies } from '../../core/auth/auth-cookie.service';
 import { generateAccessToken } from '../../core/auth/auth.middleware';
@@ -14,6 +15,22 @@ import { analysisFeatureService } from '../../modules/settings/services/analysis
 import { IUser, UserModel } from '../../modules/users/models/user.model';
 import { accountAccessService } from '../../modules/users/services/account-access.service';
 import { rolesService } from '../../modules/users/services/roles.service';
+=======
+import { IUser, UserModel } from '../../models/user.model';
+import { IAccount } from '../../models/account.model';
+import { TokenModel } from '../../models/userToken.model';
+import { generateAccessToken } from '../../_config/auth';
+import { auth } from '../../configDB';
+import { rolesService } from '../../masters/user/role/roles.service';
+import { mapUserToLocationService } from '../../transaction/mapUserLocation/userLocation.service';
+import { tokenSessionStore } from '../../_cache/session/tokenSessionStore';
+import { accountAccessService } from '../../_role/accountAccess.service';
+import { analysisFeatureService } from '../../masters/analysisFeature/analysisFeature.service';
+import { parseTtlSeconds } from '../../utils/ttl';
+import { refreshTokenService } from '../authentication/refreshToken.service';
+import { clearAuthCookies, setAccessCookies } from '../authentication/authCookie.service';
+import { assertPasswordNotExpired, passwordExpiryNotice } from '../authentication/password-expiry';
+>>>>>>> origin/master
 import { twoStepService } from './two-step.service';
 
 
@@ -43,6 +60,7 @@ const persistAccessSession = async (
 };
 
 async function validateTwoStepLoginEligibility(user: IUser, account: IAccount, responseMode: PasswordResponseMode): Promise<void> {
+  assertPasswordNotExpired(user);
   if (responseMode === 'login') {
     if (!user.isVerified) throw Object.assign(new Error('Unverified user'), { status: 403 });
     const firstUser = await UserModel.findOne({ account_id: user.account_id, isFirstUser: true, user_status: 'active' });

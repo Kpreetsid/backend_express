@@ -4,8 +4,16 @@ import { Request, Response, NextFunction } from 'express';
 import { commentService } from '../services/comment.service';
 import { IUser } from '../../users/models/user.model';
 import { get } from 'lodash';
+<<<<<<< HEAD:src/modules/work-orders/controllers/comment.controller.ts
 import { helperService } from '../../../common/utils/helper';
 import { WorkOrderModel } from '../models/workOrder.model';
+=======
+import { helperService } from '../../utils/helper';
+import { withTransaction } from '../../utils/transaction.helper';
+import { CommentsModel } from '../../models/comment.model';
+import { WorkOrderModel } from '../../models/workOrder.model';
+import { orderService } from '../order/order.service';
+>>>>>>> origin/master:src/work/comments/comment.controller.ts
 
 class CommentController {
 
@@ -63,6 +71,7 @@ class CommentController {
         body.parentCommentId = helperService.validateObjectId(String(body.parentCommentId));
       }
       body.order_id = helperService.validateObjectId(String(orderId));
+<<<<<<< HEAD:src/modules/work-orders/controllers/comment.controller.ts
       await this.assertOrderInAccount(body.order_id, account_id);
       if (body.parentCommentId) {
         const parent = await commentService.getComments({
@@ -76,6 +85,25 @@ class CommentController {
         }
       }
       const data = await commentService.createComment(body, account_id, user);
+=======
+      const data = await withTransaction(async (session) => {
+        const order = await WorkOrderModel.findOne({
+          _id: body.order_id, account_id, visible: true
+        }).select('_id').session(session);
+        if (!order) throw Object.assign(new Error('Work order not found'), { status: 404 });
+
+        if (body.parentCommentId) {
+          const parent = await CommentsModel.exists({
+            _id: body.parentCommentId, order_id: order._id, account_id, visible: true
+          }).session(session);
+          if (!parent) throw Object.assign(new Error('Parent comment not found'), { status: 404 });
+        }
+
+        const comment = await commentService.createComment(body, account_id, user, session);
+        await orderService.updateById(order._id, {}, user, undefined, { startFor: 'comment', session });
+        return comment;
+      });
+>>>>>>> origin/master:src/work/comments/comment.controller.ts
       if (!data) {
         throw Object.assign(new Error('Comment not created'), { status: 404 });
       }

@@ -7,6 +7,7 @@ import { mapUserToAssetService } from '../../mappings/services/userAsset.service
 import { mapUserToLocationService } from '../../mappings/services/userLocation.service';
 import { locationService } from '../../locations/services/location.service';
 import { helperService } from '../../../common/utils/helper';
+import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 import { processorAPIService } from '../services/processor-api.service';
 import { applyRoleFilter } from '../../../common/utils/role-filter.helper';
 import { notificationService } from '../../communications/services/notification-sender.service';
@@ -269,57 +270,21 @@ class AssetController {
     try {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
       const userToken = get(req, "userToken", {}) as string;
-      const body = { ...(req.body || {}) };
-      body.userIdList = await this.assertAccountUsers(body.userIdList, account_id);
-      body.alarmType = this.normalizeAlarmTypes(body.alarmType);
-      delete body.account_id;
-      delete body.createdBy;
-      delete body.updatedBy;
-      delete body.visible;
-
-      const location = await locationService.getLocationById(
-        helperService.validateObjectId(String(body.locationId)),
-        account_id
-      );
-      if (!location) {
-        throw Object.assign(new Error('Location not found'), { status: 400 });
-      }
-      body.locationId = location._id;
-
-      if (body.parent_id) {
-        const parent = await assetService.getAssetHierarchyNode(
-          helperService.validateObjectId(String(body.parent_id)),
-          account_id
-        );
-        if (!parent) {
-          throw Object.assign(new Error('Parent asset not found'), { status: 400 });
-        }
-        if (String(parent.locationId) !== String(location._id)) {
-          throw Object.assign(new Error('Parent asset and location must match'), { status: 400 });
-        }
-        body.parent_id = parent._id;
-        body.top_level = false;
-        body.top_level_asset_id = parent.top_level
-          ? parent._id
-          : (parent.top_level_asset_id || parent._id);
-      } else {
-        body.top_level = true;
-        delete body.parent_id;
-        delete body.top_level_asset_id;
+      const { body } = req;
+      if (body.userIdList?.length === 0) {
+        throw Object.assign(new Error("Please select at least one user"), { status: 400 });
       }
       data = await assetService.createAssetOld(body, account_id, user_id);
       if (!data) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
-      const assetsMapData = body.userIdList.map((user: any) => {
+      const assetsMapData = [...new Set(body.userIdList.map((user: unknown) => String(user)))].map((user) => {
+        const alarmTypes = body?.alarmType || [];
         return {
           account_id,
           userId: user,
           assetId: data._id,
-          sendMail: body.alarmType.includes("sendMail"),
-          alert: body.alarmType.includes("alert"),
-          danger: body.alarmType.includes("danger"),
-          critical: body.alarmType.includes("critical"),
+          notifications: assetNotificationSettingsFromAlarmType(alarmTypes),
         };
       });
       await mapUserToAssetService.createMapUserAssets(assetsMapData);
@@ -354,41 +319,15 @@ class AssetController {
   updateOld = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
     try {
       const { account_id, _id: user_id } = get(req, "user", {}) as IUser;
-      const { params: { id } } = req;
-      const body = { ...(req.body || {}) };
-      body.userIdList = await this.assertAccountUsers(body.userIdList, account_id);
-      delete body.account_id;
-      delete body.createdBy;
-      delete body.updatedBy;
-      delete body.visible;
-      delete body.top_level;
-      delete body.parent_id;
-      delete body.top_level_asset_id;
+      const { params: { id }, body } = req;
+      if (body.userIdList?.length === 0) {
+        throw Object.assign(new Error("Please select at least one user"), { status: 400 });
+      }
       const existingData: any = await assetService.getAllAssets({ _id: helperService.validateObjectId(String(id)), account_id, visible: true });
       if (!existingData || existingData.length === 0) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
-      body.alarmType = this.normalizeAlarmTypes(body.alarmType ?? existingData[0].alarmType);
-      const hierarchy = await assetService.getAssetHierarchyNode(helperService.validateObjectId(String(id)), account_id);
-      const targetLocation = await locationService.getLocationById(
-        helperService.validateObjectId(String(body.locationId)),
-        account_id
-      );
-      if (!hierarchy || !targetLocation) {
-        throw Object.assign(new Error('Asset location not found'), { status: 400 });
-      }
-      body.locationId = targetLocation._id;
-      if (hierarchy.parent_id) {
-        const parent = await assetService.getAssetHierarchyNode(hierarchy.parent_id, account_id);
-        if (!parent || String(parent.locationId) !== String(targetLocation._id)) {
-          throw Object.assign(new Error('Child asset must remain in its parent asset location'), { status: 400 });
-        }
-      }
-
-      const existingLocationId = existingData[0].locationId?.id
-        || existingData[0].locationId?._id
-        || existingData[0].locationId;
-      if (String(body.locationId) !== String(existingLocationId)) {
+      if (body.locationId !== existingData[0].locationId) {
         await assetService.updateAllChildAssetsLocation(
           helperService.validateObjectId(String(id)), body.locationId, user_id, account_id);
       }

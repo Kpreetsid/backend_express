@@ -15,6 +15,7 @@ import { get } from "lodash";
 import { mapUserToLocationService } from "../../mappings/services/userLocation.service";
 import { TokenBlacklist } from "../../../core/auth/token-blacklist";
 import { refreshTokenService } from "./refreshToken.service";
+<<<<<<< HEAD:src/modules/auth/services/authentication.service.ts
 import { parseTtlSeconds } from "../../../common/utils/ttl.helper";
 import { accountAccessService } from "../../users/services/account-access.service";
 import { tokenSessionStore } from "../../../core/auth/token-session-store";
@@ -22,6 +23,15 @@ import { clearAuthCookies, setAccessCookies } from "../../../core/auth/auth-cook
 import { analysisFeatureService } from "../../settings/services/analysisFeature.service";
 import { passwordExpiryNotice } from './password-expiry';
 import { twoStepService } from '../../../user/two-step/two-step.service';
+=======
+import { parseTtlSeconds } from "../../utils/ttl";
+import { accountAccessService } from "../../_role/accountAccess.service";
+import { tokenSessionStore } from "../../_cache/session/tokenSessionStore";
+import { clearAuthCookies, setAccessCookies } from "./authCookie.service";
+import { analysisFeatureService } from "../../masters/analysisFeature/analysisFeature.service";
+import { assertPasswordNotExpired, passwordExpiryNotice } from './password-expiry';
+import { twoStepService } from '../two-step/two-step.service';
+>>>>>>> origin/master:src/user/authentication/authentication.service.ts
 
 const persistAccessSession = async (
   token: string,
@@ -66,6 +76,7 @@ export const userAuthentication = async (req: Request, res: Response, next: Next
     if (!isMatch) {
       throw Object.assign(new Error('Invalid credentials'), { status: 401 });
     }
+    assertPasswordNotExpired(user);
     if (!user.isVerified) {
       throw Object.assign(new Error("Unverified user"), { status: 403 });
     }
@@ -177,6 +188,7 @@ export const userAuthenticationToken = async (req: Request, res: Response, next:
     if (!isMatch) {
       throw Object.assign(new Error('Invalid credentials'), { status: 401 });
     }
+    assertPasswordNotExpired(user);
     if (user.user_role !== 'admin') {
       const locationList = await mapUserToLocationService.getLocationsMappedData(user._id);
       if (!locationList || locationList.length === 0) {
