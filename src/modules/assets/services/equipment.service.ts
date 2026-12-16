@@ -74,7 +74,7 @@ class EquipmentService {
         parent_id: { $in: frontier },
         account_id: accountId,
         visible: true
-      }).select('_id').session(session).lean();
+      }).select('_id').session(session ?? null).lean();
       const nextFrontier: string[] = [];
       for (const child of children) {
         const childId = String(child._id);
@@ -229,7 +229,7 @@ class EquipmentService {
 
   async deleteEquipment(id: string): Promise<any> {
     return await withTransaction(async (session) => {
-      const childAssets = await AssetModel.find({ parent_id: id }).session(session);
+      const childAssets = await AssetModel.find({ parent_id: id }).session(session ?? null);
       if (childAssets && childAssets.length > 0) {
         for (const asset of childAssets) {
           await mapUserToAssetService.removeAssetMapping(`${asset._id}`, session);
@@ -567,7 +567,7 @@ class EquipmentService {
 
   async deleteAssetsById(assetId: any) {
     return await withTransaction(async (session) => {
-      const childData = await AssetModel.find({ parent_id: assetId }).session(session);
+      const childData = await AssetModel.find({ parent_id: assetId }).session(session ?? null);
       if (childData.length > 0) {
         for (const asset of childData) {
           await mapUserToAssetService.removeAssetMapping(`${asset._id}`, session);
@@ -976,7 +976,7 @@ class EquipmentService {
       _id: helperService.validateObjectId(String(id)),
       account_id,
       visible: true,
-    }).session(session);
+    }).session(session ?? null);
     if (!dataExists || dataExists.length === 0) return null;
 
     const sourceAsset = dataExists[0].toObject();

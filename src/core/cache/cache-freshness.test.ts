@@ -9,6 +9,30 @@ import { controllerCache } from './controller-cache.service';
 import { RedisUtils } from './redis.utils';
 import { withResponseCacheWrite } from './cache-freshness';
 
+test('write markers isolate the same account across environments', async t => {
+  const enabled = redisConfig.enabled;
+  const environment = process.env.NODE_ENV;
+  const connection = mongoose.connection as unknown as { db: typeof mongoose.connection.db };
+  const original = connection.db;
+  t.after(() => {
+    redisConfig.enabled = enabled; connection.db = original;
+    if (environment === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = environment;
+  });
+  redisConfig.enabled = true;
+  const markers: string[] = [];
+  connection.db = { collection: () => ({ updateOne: async (filter: any, update: any) => {
+    if (update.$addToSet) markers.push(filter._id);
+    return { matchedCount: 1 };
+  } }) } as unknown as typeof mongoose.connection.db;
+  process.env.NODE_ENV = 'environment-a';
+  await withResponseCacheWrite('same-account', async () => undefined);
+  process.env.NODE_ENV = 'environment-b';
+  await withResponseCacheWrite('same-account', async () => undefined);
+  assert.equal(markers.length, 2);
+  assert.notEqual(markers[0], markers[1]);
+});
+
 test('the first read after create, update, status change or delete is fresh, including after Redis recovery', async t => {
   const previous = redisConfig.enabled;
   redisConfig.enabled = true;

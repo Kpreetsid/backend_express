@@ -87,13 +87,13 @@ class MapUserToLocationService {
   };
 
   getAllChildLocations = async (locationId: string, userIdList: string[], session?: any) => {
-    const children = await LocationModel.find({ parent_id: locationId, visible: true }).select("_id").lean().session(session);
+    const children = await LocationModel.find({ parent_id: locationId, visible: true }).select("_id").lean().session(session ?? null);
     if (!children?.length) return;
     const childIds = children.map(c => c._id.toString());
     const allMappedData = await MapUserAssetLocationModel.find({
       locationId: { $in: [locationId, ...childIds] },
       userId: { $in: userIdList }
-    }).session(session);
+    }).session(session ?? null);
     if (allMappedData?.length > 0) {
       await MapUserAssetLocationModel.deleteMany({
         locationId: { $in: childIds },
@@ -104,11 +104,11 @@ class MapUserToLocationService {
   }
 
   updateAssetsForLocationHierarchy = async (locationId: string, userIdList: string[], session?: any) => {
-    const assets = await AssetModel.find({ locationId: locationId, visible: true }).select("_id").lean().session(session);
+    const assets = await AssetModel.find({ locationId: locationId, visible: true }).select("_id").lean().session(session ?? null);
     for (const asset of assets) {
       await mapUserToAssetService.updateUserMapping(`${asset._id}`, userIdList, [], [], session);
     }
-    const childLocations = await LocationModel.find({ parent_id: locationId, visible: true }).select("_id").lean().session(session);
+    const childLocations = await LocationModel.find({ parent_id: locationId, visible: true }).select("_id").lean().session(session ?? null);
     for (const child of childLocations) {
       await this.updateAssetsForLocationHierarchy(child._id.toString(), userIdList, session);
     }
@@ -144,7 +144,7 @@ class MapUserToLocationService {
       await this.removeChildLocationMapping(locationId, effectiveRemoved, session);
     }
     await mapUserToAssetService.updateAssetsForLocationHierarchy(locationId, userIdList, session);
-    const locationChildList = await LocationModel.find({ parent_id: helperService.validateObjectId(locationId) }).select("_id").lean().session(session);
+    const locationChildList = await LocationModel.find({ parent_id: helperService.validateObjectId(locationId) }).select("_id").lean().session(session ?? null);
     for (const { _id } of locationChildList) {
       const childExisting = await this.getDataByLocationId(String(_id));
       const childUserList = childExisting.map((d: any) => String(d.userId));

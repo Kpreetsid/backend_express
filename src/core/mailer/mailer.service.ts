@@ -9,11 +9,13 @@ import { IMailLog, MailLogModel, createMailLog } from '@modules/communications/m
 import { VERIFICATION_CODE_EXPIRY_SECONDS } from '@modules/auth/models/userVerification.model';
 import { verificationChallenges, VerificationPurpose } from '@modules/auth/services/verification-challenge.service';
 import { normalizeExperienceProfile } from '../../common/constants/experience-profile.constant';
+import { escape } from 'lodash';
 
 interface MailPayload {
   to: string;
   subject: string;
   html: string;
+  text?: string;
   sensitive?: boolean;
 }
 
@@ -22,30 +24,23 @@ export class MailerService {
   private authTransporter?: Transporter;
 
   constructor() {
-    this.transporter = nodemailer.createTransport({
-      host: mailCredential.host,
-      port: mailCredential.port,
-      tls: { rejectUnauthorized: false },
-      auth: {
-        user: mailCredential.user,
-        pass: mailCredential.pass
-      }
-    });
+    this.transporter = nodemailer.createTransport(authMailTransportOptions());
   }
 
-  private async send({ to, subject, html, sensitive = false }: MailPayload): Promise<void> {
+  private async send({ to, subject, html, text, sensitive = false }: MailPayload): Promise<void> {
     const mailLog: IMailLog = new MailLogModel({ to, subject, html: sensitive ? '[Verification content redacted]' : html });
     try {
       const transporter = sensitive
         ? (this.authTransporter ??= nodemailer.createTransport(authMailTransportOptions()))
         : this.transporter;
-      await transporter.verify();
-      console.log('Mail verified');
       const info = await transporter.sendMail({
         from: `Presage Insights <${mailCredential.from}>`,
+        ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
         to,
         subject,
-        html
+        text: text || this.stripHtml(html),
+        html,
+        headers: { IsTransactional: 'True', 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
       });
       if (!sensitive) mailLog.messageId = info.messageId;
       if (!sensitive) mailLog.mailInfo = info;
@@ -69,7 +64,7 @@ export class MailerService {
   private replace(template: string, data: Record<string, string>): string {
     let html = template;
     for (const key in data) {
-      html = html.replaceAll(`{{${key}}}`, data[key]);
+      html = html.replaceAll(`{{${key}}}`, escape(String(data[key] ?? '')));
     }
     return html;
   }

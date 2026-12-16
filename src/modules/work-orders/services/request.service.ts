@@ -117,7 +117,7 @@ class RequestService {
     const result = await WorkRequestModel.updateOne(filter, { $set: body }, { session });
     if (expectedVersion !== undefined && result.matchedCount === 0) {
       const latest = session
-        ? await WorkRequestModel.findById(id).session(session)
+        ? await WorkRequestModel.findById(id).session(session ?? null)
         : await WorkRequestModel.findById(id);
       throw createSyncConflict(latest);
     }

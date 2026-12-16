@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { ObjectId } from 'mongodb';
 import { historyPlugin } from '@core/database/plugins/history.plugin';
-import { HistoryWorkOrderModel } from './history-work-order.model';
+import { HistoryWorkOrderModel, createTaskSchema, createStatusDetailsSchema, createLaborEntrySchema, createProcedureExecutionEntrySchema, type ITask, type IStatusDetails, type ILaborEntry, type IProcedureExecutionEntry } from './history-work-order.model';
 import { syncVersionPlugin } from '@core/database/plugins/sync-version.plugin';
 
 export const WORK_ORDER_COLLECTION_NAME = 'work_orders';
@@ -10,46 +10,9 @@ export const WORK_ORDER_STATUSES = ['Open', 'Pending', 'Blocked', 'Waiting-on-Pa
 export const WORK_ORDER_PRIORITIES = ['None', 'Low', 'Medium', 'High', 'Urgent'];
 export const TASK_STATUSES = ['Open', 'In-Progress', 'On-Hold', 'Completed'];
 
-export interface ITask {
-  title: string;
-  priority: string;
-  assigned_user_id?: ObjectId;
-  status: string;
-  completed: boolean;
-  completedBy?: {
-    id: string;
-    firstName: string;
-    lastName: string;
-  };
-  completedAt?: Date;
-  updatedBy?: {
-    id: string;
-    firstName: string;
-    lastName: string;
-  };
-  updatedAt?: Date;
-  assignedUser?: any;
-}
+export type { ITask } from './history-work-order.model';
 
-const TaskSchema = new Schema<ITask>({
-  title: { type: String, required: true },
-  priority: { type: String, enum: WORK_ORDER_PRIORITIES, default: 'Medium' },
-  assigned_user_id: { type: Schema.Types.ObjectId, ref: 'Schema_User' },
-  status: { type: String, enum: TASK_STATUSES, default: 'Open' },
-  completed: { type: Boolean, default: false },
-  completedBy: {
-    id: { type: String },
-    firstName: { type: String },
-    lastName: { type: String }
-  },
-  completedAt: { type: Date },
-  updatedBy: {
-    id: { type: String },
-    firstName: { type: String },
-    lastName: { type: String }
-  },
-  updatedAt: { type: Date }
-}, { _id: false, versionKey: false });
+const TaskSchema = createTaskSchema();
 
 export interface IParts {
   part_id: ObjectId;
@@ -93,78 +56,11 @@ const PartsSchema = new Schema<IParts>({
   currency: { type: String, trim: true }
 }, { _id: false, versionKey: false });
 
-interface IStatusDetails {
-  status: string;
-  createdBy: ObjectId;
-  createdAt: Date;
-}
+export type { ILaborEntry, IProcedureExecutionEntry } from './history-work-order.model';
 
-const StatusDetailsSchema = new Schema<IStatusDetails>({
-  status: { type: String, required: true },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'Schema_User', required: true },
-  createdAt: { type: Date, required: true, default: Date.now }
-}, { _id: false, versionKey: false });
-
-export interface ILaborEntry {
-  user_id?: ObjectId;
-  vendor_name?: string;
-  work_date?: Date;
-  hours: number;
-  labor_cost?: number | null;
-  notes?: string;
-  user?: any;
-}
-
-const LaborEntrySchema = new Schema<ILaborEntry>({
-  user_id: { type: Schema.Types.ObjectId, ref: 'Schema_User' },
-  vendor_name: { type: String, trim: true },
-  work_date: { type: Date },
-  hours: { type: Number, required: true },
-  labor_cost: { type: Number, min: 0, validate: { validator: (value: number | null) => value == null || Number.isFinite(value), message: 'Labor cost must be a finite non-negative number' } },
-  notes: { type: String, trim: true }
-}, { _id: false, versionKey: false });
-
-export interface IProcedureExecutionEntry {
-  procedure_id?: ObjectId;
-  name: string;
-  category?: string;
-  tags?: string[];
-  description?: string;
-  steps: any[];
-  responses?: Record<string, any>;
-  score_summary?: {
-    earned: number;
-    possible: number;
-    percentage?: number | null;
-  };
-  triggered_actions?: any[];
-  submitted?: boolean;
-  submitted_by?: {
-    id: string;
-    firstName: string;
-    lastName: string;
-  };
-  submitted_at?: Date;
-}
-
-const ProcedureExecutionEntrySchema = new Schema<IProcedureExecutionEntry>({
-  procedure_id: { type: Schema.Types.ObjectId, ref: 'Schema_Procedure' },
-  name: { type: String, trim: true, required: true },
-  category: { type: String, trim: true },
-  tags: { type: [String], default: [] },
-  description: { type: String, trim: true },
-  steps: { type: [Schema.Types.Mixed] as any, default: [] },
-  responses: { type: Schema.Types.Mixed, default: {} },
-  score_summary: { type: Schema.Types.Mixed },
-  triggered_actions: { type: [Schema.Types.Mixed] as any, default: [] },
-  submitted: { type: Boolean, default: false },
-  submitted_by: {
-    id: { type: String },
-    firstName: { type: String },
-    lastName: { type: String }
-  },
-  submitted_at: { type: Date }
-}, { _id: false, versionKey: false });
+const StatusDetailsSchema = createStatusDetailsSchema();
+const LaborEntrySchema = createLaborEntrySchema();
+const ProcedureExecutionEntrySchema = createProcedureExecutionEntrySchema();
 
 export interface IWorkOrder extends Document {
   sync_version: number;

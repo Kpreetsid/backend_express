@@ -325,7 +325,7 @@ class LocationController {
       const { id } = req.params;
 
       const result = await withTransaction(async (session: any) => {
-        let sourceLocation: any = await LocationModel.findOne({ _id: helperService.validateObjectId(String(id)), account_id, visible: true }).session(session);
+        let sourceLocation: any = await LocationModel.findOne({ _id: helperService.validateObjectId(String(id)), account_id, visible: true }).session(session ?? null);
         if (!sourceLocation) {
           throw Object.assign(new Error("Location not found"), { status: 404 });
         }

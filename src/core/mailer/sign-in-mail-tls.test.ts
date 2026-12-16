@@ -7,6 +7,20 @@ import { verificationChallenges } from '@modules/auth/services/verification-chal
 import { createTwoStepMailer } from '@modules/auth/two-step/two-step.mail';
 import { mailCredential } from '@core/config/env.config';
 
+test('general mail escapes template values and supplies transactional headers', async t => {
+  let options: any, message: any;
+  t.mock.method(nodemailer, 'createTransport', ((value: any) => {
+    options = value;
+    return { sendMail: async (mail: any) => { message = mail; return { messageId: 'fixture' }; } };
+  }) as any);
+  t.mock.method(MailLogModel.prototype, 'save', async function(this: InstanceType<typeof MailLogModel>) { return this; });
+  await new MailerService().sendUserCreatedMail({ userName: '<script>fixture</script>', userEmail: 'fixture@example.test' });
+  assert.equal(options.tls.rejectUnauthorized, true);
+  assert.ok(message.html.includes('&lt;script&gt;fixture&lt;/script&gt;'));
+  assert.equal(message.headers['Auto-Submitted'], 'auto-generated');
+  assert.ok(message.text);
+});
+
 for (const profile of [
   { port: 587, secure: false, implicitTls: false },
   { port: 465, secure: false, implicitTls: true },

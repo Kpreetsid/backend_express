@@ -240,7 +240,7 @@ class PartsService {
         account_id,
         visible: true
       });
-      if (session) locationQuery.session(session);
+      if (session) locationQuery.session(session ?? null);
       if (!await locationQuery) {
         throw Object.assign(new Error('Selected location is not available for this account'), { status: 400 });
       }
@@ -252,7 +252,7 @@ class PartsService {
         account_id,
         visible: true
       });
-      if (session) typeQuery.session(session);
+      if (session) typeQuery.session(session ?? null);
       if (!await typeQuery) {
         throw Object.assign(new Error('Selected part type is not available for this account'), { status: 400 });
       }
@@ -269,7 +269,7 @@ class PartsService {
         duplicateMatch._id = { $ne: helperService.validateObjectId(String(excludePartId)) };
       }
       const duplicateQuery = PartsModel.exists(duplicateMatch);
-      if (session) duplicateQuery.session(session);
+      if (session) duplicateQuery.session(session ?? null);
       if (await duplicateQuery) {
         throw Object.assign(new Error('This part number already exists at the selected location'), { status: 409 });
       }
@@ -544,7 +544,7 @@ class PartsService {
         visible: true
       });
       if (session) {
-        query.session(session);
+        query.session(session ?? null);
       }
 
       const part = await query;
@@ -722,7 +722,7 @@ class PartsService {
         _id: helperService.validateObjectId(String(id)),
         account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
 
       if (!existingPart) {
         return null;
@@ -749,7 +749,7 @@ class PartsService {
       delete normalizedBody.sync_version;
       const updatedPart = await PartsModel.findOneAndUpdate(updateFilter, { $set: normalizedBody }, { returnDocument: 'after', session });
       if (!updatedPart && expectedVersion !== undefined) {
-        throw createSyncConflict(await PartsModel.findById(id).session(session));
+        throw createSyncConflict(await PartsModel.findById(id).session(session ?? null));
       }
 
       if (updatedPart && changedFields.length > 0) {
@@ -778,7 +778,7 @@ class PartsService {
         _id: helperService.validateObjectId(String(id)),
         account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
 
       if (!part) {
         throw Object.assign(new Error('Part not found'), { status: 404 });
@@ -820,7 +820,7 @@ class PartsService {
           _id: destinationPartId,
           account_id,
           visible: true
-        }).session(session);
+        }).session(session ?? null);
 
         if (!destinationPart) {
           throw Object.assign(new Error('Destination part record not found'), { status: 404 });
@@ -1233,7 +1233,7 @@ class PartsService {
         _id: helperService.validateObjectId(String(body.part_id)),
         account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
 
       if (!part) {
         throw Object.assign(new Error('Part not found'), { status: 404 });
@@ -1249,7 +1249,7 @@ class PartsService {
         visible: true,
         status: 'pending-approval'
       });
-      if (session) pendingQuery.session(session);
+      if (session) pendingQuery.session(session ?? null);
       if (await pendingQuery) {
         throw Object.assign(new Error('This part already has a cycle count awaiting approval'), { status: 409 });
       }
@@ -1327,7 +1327,7 @@ class PartsService {
 
       if (!claimedCount) {
         const existingQuery = CycleCountModel.exists({ _id: objectId, account_id, visible: true });
-        if (session) existingQuery.session(session);
+        if (session) existingQuery.session(session ?? null);
         if (!await existingQuery) {
           throw Object.assign(new Error('Cycle count not found'), { status: 404 });
         }
@@ -1341,7 +1341,7 @@ class PartsService {
           _id: count.part_id,
           account_id,
           visible: true
-        }).session(session);
+        }).session(session ?? null);
 
         if (!part) {
           throw Object.assign(new Error('Part not found for cycle count approval'), { status: 404 });

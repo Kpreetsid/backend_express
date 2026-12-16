@@ -89,6 +89,28 @@ export function cmmsPeriod(body: unknown, now = new Date()): CmmsPeriod {
   return { from, to, staleAfterHours };
 }
 
+// Index once per request. Keep snapshots in their original order for equal-date
+// last-snapshot semantics, and use the same component identity as sensorMetrics.
+export function indexCmmsSensorReports(reports: CmmsSensorReport[]) {
+  const byAsset = new Map<string, CmmsSensorReport[]>();
+  for (const report of reports) {
+    const pointsByAsset = new Map<string, NonNullable<CmmsSensorReport['endpointRMSData']>>();
+    for (const point of report.endpointRMSData || []) {
+      const assetId = point.asset_id || key(report.assetId) || key(report.top_level_asset_id);
+      const points = pointsByAsset.get(assetId) || [];
+      points.push(point);
+      pointsByAsset.set(assetId, points);
+    }
+    for (const [assetId, points] of pointsByAsset) {
+      const snapshots = byAsset.get(assetId) || [];
+      snapshots.push({ ...report, endpointRMSData: points });
+      byAsset.set(assetId, snapshots);
+    }
+  }
+  return (assetIds: Set<string>): CmmsSensorReport[] =>
+    [...assetIds].flatMap(assetId => byAsset.get(assetId) || []);
+}
+
 function sensorMetrics(reports: CmmsSensorReport[], assetIds: Set<string>, orgId: string, asOf: Date, staleHours: number) {
   let peak: number | null = null;
   const latest = new Map<string, { rms: number | null; timestamp: Date | null; savedAt: number }>();

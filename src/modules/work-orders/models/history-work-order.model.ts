@@ -28,7 +28,8 @@ export interface ITask {
   assignedUser?: any;
 }
 
-const TaskSchema = new Schema<ITask>({
+export function createTaskSchema() {
+  return new Schema<ITask>({
   title: { type: String, required: true },
   priority: { type: String, enum: WORK_ORDER_PRIORITIES, default: 'Medium' },
   assigned_user_id: { type: Schema.Types.ObjectId, ref: 'Schema_User' },
@@ -47,6 +48,9 @@ const TaskSchema = new Schema<ITask>({
   },
   updatedAt: { type: Date }
 }, { _id: false, versionKey: false });
+}
+
+const TaskSchema = createTaskSchema();
 
 export interface IParts {
   part_id: ObjectId;
@@ -82,17 +86,21 @@ const PartsSchema = new Schema<IParts>({
   unit: { type: String, trim: true },
 }, { _id: false, versionKey: false });
 
-interface IStatusDetails {
+export interface IStatusDetails {
   status: string;
   createdBy: ObjectId;
   createdAt: Date;
 }
 
-const StatusDetailsSchema = new Schema<IStatusDetails>({
+export function createStatusDetailsSchema() {
+  return new Schema<IStatusDetails>({
   status: { type: String, required: true },
   createdBy: { type: Schema.Types.ObjectId, ref: 'Schema_User', required: true },
   createdAt: { type: Date, required: true, default: Date.now }
 }, { _id: false, versionKey: false });
+}
+
+const StatusDetailsSchema = createStatusDetailsSchema();
 
 export interface ILaborEntry {
   user_id?: ObjectId;
@@ -104,7 +112,8 @@ export interface ILaborEntry {
   user?: any;
 }
 
-const LaborEntrySchema = new Schema<ILaborEntry>({
+export function createLaborEntrySchema() {
+  return new Schema<ILaborEntry>({
   user_id: { type: Schema.Types.ObjectId, ref: 'Schema_User' },
   vendor_name: { type: String, trim: true },
   work_date: { type: Date },
@@ -112,6 +121,9 @@ const LaborEntrySchema = new Schema<ILaborEntry>({
   labor_cost: { type: Number, min: 0, validate: { validator: (value: number | null) => value == null || Number.isFinite(value), message: 'Labor cost must be a finite non-negative number' } },
   notes: { type: String, trim: true }
 }, { _id: false, versionKey: false });
+}
+
+const LaborEntrySchema = createLaborEntrySchema();
 
 export interface IProcedureExecutionEntry {
   procedure_id?: ObjectId;
@@ -136,7 +148,8 @@ export interface IProcedureExecutionEntry {
   submitted_at?: Date;
 }
 
-const ProcedureExecutionEntrySchema = new Schema<IProcedureExecutionEntry>({
+export function createProcedureExecutionEntrySchema() {
+  return new Schema<IProcedureExecutionEntry>({
   procedure_id: { type: Schema.Types.ObjectId, ref: 'Schema_Procedure' },
   name: { type: String, trim: true, required: true },
   category: { type: String, trim: true },
@@ -154,6 +167,9 @@ const ProcedureExecutionEntrySchema = new Schema<IProcedureExecutionEntry>({
   },
   submitted_at: { type: Date }
 }, { _id: false, versionKey: false });
+}
+
+const ProcedureExecutionEntrySchema = createProcedureExecutionEntrySchema();
 
 export interface IHistoryWorkOrder extends Document {
   original_id: ObjectId;

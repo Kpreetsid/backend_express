@@ -346,7 +346,7 @@ class OrderService {
       .select('firstName lastName username email')
       .lean();
     if (session) {
-      query.session(session);
+      query.session(session ?? null);
     }
 
     const users = await query;
@@ -865,7 +865,7 @@ class OrderService {
   private async assertWorkOrderReferences(body: any, account_id: any, session?: any): Promise<void> {
     const exists = async (model: any, match: Record<string, any>): Promise<boolean> => {
       const query = model.exists(match);
-      if (session) query.session(session);
+      if (session) query.session(session ?? null);
       return Boolean(await query);
     };
 
@@ -905,7 +905,7 @@ class OrderService {
         account_id,
         user_status: 'active'
       });
-      if (session) userQuery.session(session);
+      if (session) userQuery.session(session ?? null);
       if (await userQuery !== uniqueUserIds.length) {
         throw Object.assign(new Error('Every work-order user must be active and belong to the active account'), { status: 400 });
       }
@@ -924,7 +924,7 @@ class OrderService {
         account_id,
         visible: true
       });
-      if (session) partQuery.session(session);
+      if (session) partQuery.session(session ?? null);
       if (await partQuery !== partIds.length) {
         throw Object.assign(new Error('Every work-order part must belong to the active account'), { status: 400 });
       }
@@ -960,7 +960,7 @@ class OrderService {
     const objectId = helperService.validateObjectId(String(orderId));
     const query = WorkOrderModel.countDocuments({ parentId: objectId, visible: true });
     if (session) {
-      query.session(session);
+      query.session(session ?? null);
     }
     return query;
   }
@@ -977,7 +977,7 @@ class OrderService {
     }).lean();
 
     if (session) {
-      query.session(session);
+      query.session(session ?? null);
     }
 
     return query;
@@ -990,7 +990,7 @@ class OrderService {
 
     const query = WorkOrderAssigneeModel.find({ woId: helperService.validateObjectId(String(workOrderId)) }).select('userId').lean();
     if (session) {
-      query.session(session);
+      query.session(session ?? null);
     }
 
     const mappings = await query;
@@ -2277,7 +2277,7 @@ class OrderService {
     const pipeline = this.getWorkOrderPipeline(match);
     const aggregateQuery = WorkOrderModel.aggregate(pipeline);
     if (session) {
-      aggregateQuery.session(session);
+      aggregateQuery.session(session ?? null);
     }
     const data = await aggregateQuery;
 
@@ -4340,7 +4340,7 @@ class OrderService {
           _id: { $in: helperService.validateObjectIds(userIdList.join(',')) },
           account_id: user.account_id,
           user_status: 'active'
-        }).session(session);
+        }).session(session ?? null);
         if (userDetails.length !== userIdList.length) {
           throw Object.assign(new Error('Every assigned user must be active and belong to the active account'), { status: 400 });
         }
@@ -4497,7 +4497,7 @@ class OrderService {
         _id: id,
         account_id: user.account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
       if (!existingOrder) {
         throw Object.assign(new Error('Work Order not found'), { status: 404 });
       }
@@ -4518,7 +4518,7 @@ class OrderService {
           const childOrders = await WorkOrderModel.find(
             { parentId: existingOrder._id, visible: true },
             { status: 1 }
-          ).session(session).lean();
+          ).session(session ?? null).lean();
           const childStatusSummary = this.buildChildStatusSummary(childOrders);
 
           if (Number(childStatusSummary.completed || 0) !== Number(childStatusSummary.total || 0)) {
@@ -4628,7 +4628,7 @@ class OrderService {
       );
       if (!data) {
         if (version !== undefined) {
-          throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session));
+          throw createSyncConflict(await WorkOrderModel.findOne(orderFilter).session(session ?? null));
         }
         throw Object.assign(new Error('Failed to update work order'), { status: 400 });
       }
@@ -4848,7 +4848,7 @@ class OrderService {
     );
     if (!data) {
       if (expectedVersion !== undefined) {
-        throw createSyncConflict(await WorkOrderModel.findById(orderId).session(session));
+        throw createSyncConflict(await WorkOrderModel.findById(orderId).session(session ?? null));
       }
       throw Object.assign(new Error('Work-order status changed during this request; refresh and try again'), { status: 409 });
     }
@@ -4873,7 +4873,7 @@ class OrderService {
   async removeOrder(id: any, user: any): Promise<any> {
     return await withTransaction(async (session) => {
       const filter: any = { _id: id, account_id: user.account_id, visible: true };
-      const order: any = await WorkOrderModel.findOne(filter).session(session).lean();
+      const order: any = await WorkOrderModel.findOne(filter).session(session ?? null).lean();
       if (!order) {
         throw Object.assign(new Error('Work Order not found or unauthorized'), { status: 404 });
       }
@@ -4904,7 +4904,7 @@ class OrderService {
   async deleteWorkOrderById(id: any, user: any): Promise<any> {
     return await withTransaction(async (session) => {
       const filter: any = { _id: id, account_id: user.account_id };
-      const order: any = await WorkOrderModel.findOne(filter).session(session).lean();
+      const order: any = await WorkOrderModel.findOne(filter).session(session ?? null).lean();
       if (!order) {
         throw Object.assign(new Error('Work Order not found or unauthorized'), { status: 404 });
       }

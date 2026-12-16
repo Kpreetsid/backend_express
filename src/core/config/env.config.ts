@@ -47,7 +47,6 @@ const envNumber = (value: string | undefined, defaultValue: number): number => {
 };
 
 export const database = {
-  hosts: envString(process.env.DB_HOSTS, ''),
   host: envString(process.env.DB_HOST, 'localhost'),
   port: envNumber(process.env.DB_PORT, 27017),
   userName: process.env.DB_USERNAME,
@@ -145,6 +144,7 @@ export const mailCredential = {
   user: process.env.MAIL_USER!,
   pass: process.env.MAIL_PASS!,
   from: process.env.MAIL_FROM!,
+  replyTo: process.env.MAIL_REPLY_TO || process.env.MAIL_FROM!,
   loginUrl: process.env.MAIL_LOGIN_URL!
 };
 

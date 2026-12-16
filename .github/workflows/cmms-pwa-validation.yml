@@ -1,0 +1,52 @@
+name: CMMS PWA branch validation
+
+on:
+  push:
+    branches: ['feature/pwa']
+  pull_request:
+    branches: ['feature/pwa']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cmms-pwa-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      NODE_ENV: test
+      REDIS_ENABLED: 'false'
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Typecheck application and tests
+        run: npm run typecheck
+      - name: Run isolated unit and regression tests
+        run: npm test
+      - name: Build application
+        run: npm run build
+      - name: Verify deployment packaging
+        run: |
+          bash scripts/package-deployment.sh "$RUNNER_TEMP/cmms-api.tar.gz"
+          tar -tzf "$RUNNER_TEMP/cmms-api.tar.gz" > "$RUNNER_TEMP/cmms-api-files.txt"
+          grep -Fxq 'appspec.yml' "$RUNNER_TEMP/cmms-api-files.txt"
+          grep -Fxq 'package-lock.json' "$RUNNER_TEMP/cmms-api-files.txt"
+          if grep -Eq '(^|/)(\.env[^/]*|node_modules|uploads|logs)(/|$)' "$RUNNER_TEMP/cmms-api-files.txt"; then
+            echo 'Deployment package contains excluded runtime files' >&2
+            exit 1
+          fi

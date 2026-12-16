@@ -87,12 +87,17 @@ class ScheduleService {
         if (!data || data.length === 0) {
             return [];
         }
+        const usersBySelection = new Map<string, Promise<any[]>>();
+        const partTypesById = new Map<string, Promise<any>>();
         const result = await Promise.all(
             data.map(async (item: any) => {
                 if (item.work_order?.userIdList?.length) {
                     const validUserIds = item.work_order.userIdList.filter((id: string) => !!id);
-                    const users = await UserModel.find({ _id: { $in: validUserIds }, account_id: item.account_id }).select("id firstName lastName username email user_role user_profile_img user_status").lean();
-                    item.work_order.users = users;
+                    const key = JSON.stringify([String(item.account_id), validUserIds.map(String)]);
+                    if (!usersBySelection.has(key)) {
+                        usersBySelection.set(key, UserModel.find({ _id: { $in: validUserIds }, account_id: item.account_id }).select("id firstName lastName username email user_role user_profile_img user_status").lean().exec());
+                    }
+                    item.work_order.users = await usersBySelection.get(key);
                 } else {
                     item.work_order.users = [];
                 }
@@ -100,7 +105,11 @@ class ScheduleService {
                 if (item.work_order?.parts?.length) {
                     item.work_order.parts = await Promise.all(item.work_order.parts.map(async (part: any) => {
                         if (part.part_type && helperService.validateObjectId(part.part_type)) {
-                            const partType = await PartsTypeModel.findOne({ _id: part.part_type, account_id: item.account_id, visible: true }).select("_id name description").lean();
+                            const key = JSON.stringify([String(item.account_id), String(part.part_type)]);
+                            if (!partTypesById.has(key)) {
+                                partTypesById.set(key, PartsTypeModel.findOne({ _id: part.part_type, account_id: item.account_id, visible: true }).select("_id name description").lean().exec());
+                            }
+                            const partType = await partTypesById.get(key);
                             if (partType) {
                                 part.partTypeData = { ...partType, id: partType._id.toString() };
                             }

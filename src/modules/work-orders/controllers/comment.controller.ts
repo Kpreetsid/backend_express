@@ -66,12 +66,12 @@ class CommentController {
       }
       body.order_id = helperService.validateObjectId(String(orderId));
       const data = await withTransaction(async (session) => {
-        const order = await WorkOrderModel.exists({ _id: body.order_id, account_id, visible: true }).session(session);
+        const order = await WorkOrderModel.exists({ _id: body.order_id, account_id, visible: true }).session(session ?? null);
         if (!order) throw Object.assign(new Error('Work order not found'), { status: 404 });
         if (body.parentCommentId) {
           const parent = await CommentsModel.exists({
             _id: body.parentCommentId, account_id, order_id: order._id, visible: true
-          }).session(session);
+          }).session(session ?? null);
           if (!parent) throw Object.assign(new Error('Parent comment not found'), { status: 404 });
         }
         const comment = await commentService.createComment(body, account_id, user, session);

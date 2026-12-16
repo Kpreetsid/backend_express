@@ -19,7 +19,8 @@ for (const [handler, mode] of [[userAuthentication, 'login'], [userAuthenticatio
   test('enabled two-step ' + mode + ' issues a challenge without creating an access session', async t => {
     const user = {
       _id: '64a000000000000000000002', account_id: '64a000000000000000000001',
-      user_role: 'admin', isVerified: true, password: 'synthetic-hash'
+      user_role: 'admin', isVerified: true, password: 'synthetic-hash',
+      passwordExpiredAt: new Date(Date.now() + 86400000)
     };
     const account = { _id: user.account_id, two_step_auth_enabled: true };
     t.mock.method(UserModel, 'findOne', (filter: any) =>

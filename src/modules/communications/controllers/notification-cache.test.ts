@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import test from 'node:test';
+import express from 'express';
+import { notificationController } from './notification.controller';
+import { notificationService } from '../services/notification-sender.service';
+import { notificationRepository } from '../services/notification.service';
+import { redisConfig } from '@core/config/env.config';
+import * as redisClient from '@core/cache/redis.client';
+import * as generations from '@core/cache/cache-generation';
+import { RedisUtils } from '@core/cache/redis.utils';
+import { responseCacheState } from '@core/cache/cache-freshness';
+
+test('notification status updates and test creation invalidate an already cached unread count', async t => {
+  const enabled = redisConfig.enabled;
+  redisConfig.enabled = true;
+  t.after(() => { redisConfig.enabled = enabled; });
+  let epoch = 0, unread = 2, reads = 0;
+  const values = new Map<string, unknown>();
+  t.mock.method(redisClient, 'isRedisReady', () => true);
+  t.mock.method(generations, 'readGenerations', async () => []);
+  t.mock.method(responseCacheState, 'read', async () => String(epoch));
+  t.mock.method(responseCacheState, 'begin', async () => { epoch++; return async () => {}; });
+  t.mock.method(RedisUtils, 'get', async (key: string) => values.get(key) ?? null);
+  t.mock.method(RedisUtils, 'set', async (key: string, value: unknown) => { values.set(key, value); });
+  t.mock.method(notificationRepository, 'getUserNotifications', async () => {
+    reads++; return { notifications: [], unreadCount: unread, total: 2 };
+  });
+  t.mock.method(notificationRepository, 'updateStatus', async () => { unread--; return { status: 'Opened' }; });
+  t.mock.method(notificationRepository, 'markAllAsOpened', async () => { unread = 0; return { modifiedCount: 1 }; });
+  t.mock.method(notificationService, 'notifyUser', async () => { unread++; });
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, { companyID: 'fixture-account', user: { _id: 'fixture-user' } }); next();
+  });
+  app.get('/', (req, res, next) => { void (notificationController.getNotifications as any)(req, res, next); });
+  app.patch('/one/:id', (req, res, next) => { void (notificationController.markAsOpened as any)(req, res, next); });
+  app.patch('/all', (req, res, next) => { void (notificationController.markAllAsOpened as any)(req, res, next); });
+  app.post('/test', (req, res, next) => { void (notificationController.testNotification as any)(req, res, next); });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  await once(server, 'listening');
+  const addr = server.address(); assert(addr && typeof addr === 'object');
+  const url = 'http://127.0.0.1:' + addr.port;
+  const get = async () => { const res = await fetch(url); assert.equal(res.status, 200); return ((await res.json()) as { unreadCount: number }).unreadCount; };
+  assert.equal(await get(), 2); assert.equal(await get(), 2); assert.equal(reads, 1);
+  const one = await fetch(url + '/one/fixture-id', { method: 'PATCH' }); assert.equal(one.status, 200); await one.arrayBuffer();
+  assert.equal(await get(), 1); assert.equal(await get(), 1); assert.equal(reads, 2);
+  const all = await fetch(url + '/all', { method: 'PATCH' }); assert.equal(all.status, 200); await all.arrayBuffer();
+  assert.equal(await get(), 0); assert.equal(reads, 3);
+  const created = await fetch(url + '/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(created.status, 200); await created.arrayBuffer();
+  assert.equal(await get(), 1); assert.equal(reads, 4);
+});

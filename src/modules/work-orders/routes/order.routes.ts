@@ -43,7 +43,7 @@ export default (router: express.Router) => {
     orderRouter.put('/:id', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), updateWorkOrderValidator, validate, orderController.updateOrder);
     orderRouter.patch('/:id', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), updateWorkOrderValidator, validate, orderController.updateOrderSubmitData);
     orderRouter.delete('/:id', validateParamId, hasRolePermission('workOrder', 'delete_work_order'), orderController.remove);
-    orderRouter.post('/:id/attachments', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), (req, res, next) => { req.params.folderName = 'work_order'; next(); }, processUploadedFiles, orderController.uploadAttachments);
+    orderRouter.post('/:id/attachments', validateParamId, hasRolePermission('workOrder', 'edit_work_order'), (req: any, res: any, next: any) => { req.params.folderName = 'work_order'; next(); }, processUploadedFiles, orderController.uploadAttachments);
     const commentRouter = express.Router({ mergeParams: true });
     orderRouter.use("/:id/comments", commentsRoutes(commentRouter));
     router.use('/orders', orderRouter);

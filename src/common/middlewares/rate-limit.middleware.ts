@@ -8,7 +8,7 @@ const configuredLimit = (name: string, fallback: number): number => {
 class RateLimiterService {
   public readonly twoStepVerifyLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 50,
+    limit: 500,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -20,7 +20,7 @@ class RateLimiterService {
 
   public readonly twoStepSendLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 20,
+    limit: 200,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -33,7 +33,7 @@ class RateLimiterService {
 
   public readonly globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 3000,
+    max: 30000,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -44,7 +44,7 @@ class RateLimiterService {
 
   public readonly authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_AUTH_MAX', 60),
+    max: configuredLimit('RATE_LIMIT_AUTH_MAX', 600),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -56,7 +56,7 @@ class RateLimiterService {
 
   public readonly uploadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_UPLOAD_MAX', 75),
+    max: configuredLimit('RATE_LIMIT_UPLOAD_MAX', 750),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -67,7 +67,7 @@ class RateLimiterService {
 
   public readonly otpLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_OTP_SEND_MAX', 10),
+    max: configuredLimit('RATE_LIMIT_OTP_SEND_MAX', 100),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -78,7 +78,7 @@ class RateLimiterService {
 
   public readonly otpValidateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_OTP_VALIDATE_MAX', 15),
+    max: configuredLimit('RATE_LIMIT_OTP_VALIDATE_MAX', 150),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -89,7 +89,7 @@ class RateLimiterService {
 
   public readonly emailLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_EMAIL_MAX', 10),
+    max: configuredLimit('RATE_LIMIT_EMAIL_MAX', 100),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -100,7 +100,7 @@ class RateLimiterService {
 
   public readonly notificationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_NOTIFICATION_MAX', 75),
+    max: configuredLimit('RATE_LIMIT_NOTIFICATION_MAX', 750),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -111,7 +111,7 @@ class RateLimiterService {
 
   public readonly passwordResetLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_PASSWORD_RESET_MAX', 10),
+    max: configuredLimit('RATE_LIMIT_PASSWORD_RESET_MAX', 100),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -122,7 +122,7 @@ class RateLimiterService {
 
   public readonly passwordResetValidateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_PASSWORD_RESET_VALIDATE_MAX', 15),
+    max: configuredLimit('RATE_LIMIT_PASSWORD_RESET_VALIDATE_MAX', 150),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -133,7 +133,7 @@ class RateLimiterService {
 
   public readonly unauthorizedRequestLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: configuredLimit('RATE_LIMIT_UNAUTHORIZED_MAX', 30),
+    max: configuredLimit('RATE_LIMIT_UNAUTHORIZED_MAX', 300),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -144,7 +144,7 @@ class RateLimiterService {
 
   public readonly reportLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 150,
+    max: 1500,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -155,7 +155,7 @@ class RateLimiterService {
 
   public readonly searchLimiter = rateLimit({
     windowMs: 1 * 60 * 1000,
-    max: 180,
+    max: 1800,
     standardHeaders: true,
     legacyHeaders: false,
     message: {

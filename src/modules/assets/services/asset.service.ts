@@ -358,7 +358,7 @@ class AssetService {
       const validatedId = helperService.validateObjectId(String(id));
       const matchQuery: any = { _id: validatedId, visible: true };
       if (account_id) matchQuery.account_id = account_id;
-      const existingAsset: any = await AssetModel.findOne(matchQuery).session(session).lean();
+      const existingAsset: any = await AssetModel.findOne(matchQuery).session(session ?? null).lean();
       if (!existingAsset) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
@@ -369,7 +369,7 @@ class AssetService {
       // If the asset is a child asset (has parent_id), inherit asset_class from parent
       const parentId = body.parent_id || existingAsset.parent_id;
       if (parentId) {
-        const parentAsset: any = await AssetModel.findOne({ _id: helperService.validateObjectId(String(parentId)), account_id, visible: true }).session(session).lean();
+        const parentAsset: any = await AssetModel.findOne({ _id: helperService.validateObjectId(String(parentId)), account_id, visible: true }).session(session ?? null).lean();
         if (parentAsset && parentAsset.asset_class) {
           targetAssetClass = parentAsset.asset_class;
           body.asset_class = targetAssetClass;
@@ -468,7 +468,7 @@ class AssetService {
       _id: helperService.validateObjectId(String(id)),
       account_id,
       visible: true,
-    }).session(session);
+    }).session(session ?? null);
     if (!dataExists || dataExists.length === 0) return null;
 
     const sourceAsset = dataExists[0].toObject();
@@ -530,7 +530,7 @@ class AssetService {
       ],
       visible: true,
       account_id
-    }).session(session);
+    }).session(session ?? null);
 
     for (const asset of topLevelAssets) {
       await this.makeAssetCopyRecursive(String(asset._id), user_id, token, account_id, newLocationId, session);

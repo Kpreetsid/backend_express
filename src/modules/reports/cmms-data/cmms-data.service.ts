@@ -5,7 +5,7 @@ import { WorkOrderModel } from '../../work-orders/models/workOrder.model';
 import { PartsModel } from '../../inventory/models/part.model';
 import { PartsTypeModel } from '../../inventory/models/parts-types.model';
 import { ReportAssetModel } from '../models/assetReport.model';
-import { cmmsMetrics, cmmsPeriod, cmmsSpareRows, cmmsSpareResponse, cmmsSummaryResponse, cmmsTabSummary } from './cmms-report';
+import { cmmsMetrics, cmmsPeriod, cmmsSpareRows, cmmsSpareResponse, cmmsSummaryResponse, cmmsTabSummary, indexCmmsSensorReports } from './cmms-report';
 
 interface LocationRecord {
   _id: unknown;
@@ -123,6 +123,7 @@ export const cmmsDataService = {
         $or: [{ top_level_asset_id: { $in: assetIds } }, { assetId: { $in: assetIds } }] })
         .select('top_level_asset_id assetId createdOn endpointRMSData').sort({ createdOn: 1, _id: 1 }).lean()
     ]);
+    const reportsFor = indexCmmsSensorReports(reports);
     const spareRows = cmmsSpareRows(parts, partTypes, new Map(locations.map(location => [id(location._id), location.location_name])));
     const allAssetIds = new Set(assetIds);
     const scopedOrders = orders.filter(order => !order.wo_asset_id || allAssetIds.has(id(order.wo_asset_id)));
@@ -150,13 +151,13 @@ export const cmmsDataService = {
       const locationSpares = spareRows.filter(part => locationSet.has(part.location_id));
       return {
         ...location,
-        summary: cmmsSummaryResponse(cmmsMetrics(locationOrders, locationSpares, reports, locationAssets, request.org_id, period, now)),
+        summary: cmmsSummaryResponse(cmmsMetrics(locationOrders, locationSpares, reportsFor(locationAssets), locationAssets, request.org_id, period, now)),
         asset_data: location.asset_data.map(asset => {
           const train = new Set([asset._id, ...asset.child_assets.map(child => child._id)]);
           const trainOrders = locationOrders.filter(order => train.has(id(order.wo_asset_id)));
           const usedParts = new Set(trainOrders.flatMap(order => (order.parts || []).map(part => id(part.part_id))));
           return { ...asset,
-            summary: cmmsSummaryResponse(cmmsMetrics(trainOrders, locationSpares.filter(part => usedParts.has(part.part_id)), reports, train, request.org_id, period, now))
+            summary: cmmsSummaryResponse(cmmsMetrics(trainOrders, locationSpares.filter(part => usedParts.has(part.part_id)), reportsFor(train), train, request.org_id, period, now))
           };
         })
       };

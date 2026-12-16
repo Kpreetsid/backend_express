@@ -134,13 +134,7 @@ function validateProcedureItems(items: any[], path: string = 'steps', depth: num
   return true;
 }
 
-export const procedureValidator = [
-  body('name')
-    .notEmpty().withMessage('Procedure name is required')
-    .isString().withMessage('Procedure name must be a string')
-    .trim()
-    .isLength({ max: 180 }).withMessage('Procedure name must not exceed 180 characters'),
-
+const procedureFields = () => [
   body('category')
     .optional({ nullable: true, checkFalsy: true })
     .isString().withMessage('Category must be a string')
@@ -229,6 +223,16 @@ export const procedureValidator = [
     .custom((value) => validateProcedureItems(value || []))
 ];
 
+export const procedureValidator = [
+  body('name')
+    .notEmpty().withMessage('Procedure name is required')
+    .isString().withMessage('Procedure name must be a string')
+    .trim()
+    .isLength({ max: 180 }).withMessage('Procedure name must not exceed 180 characters'),
+
+  ...procedureFields()
+];
+
 export const updateProcedureValidator = [
   body('name')
     .optional({ nullable: true, checkFalsy: true })
@@ -236,90 +240,5 @@ export const updateProcedureValidator = [
     .trim()
     .isLength({ max: 180 }).withMessage('Procedure name must not exceed 180 characters'),
 
-  body('category')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Category must be a string')
-    .trim()
-    .isLength({ max: 120 }).withMessage('Category must not exceed 120 characters'),
-
-  body('tags')
-    .optional({ nullable: true })
-    .isArray({ max: 30 }).withMessage('Tags must be an array with at most 30 entries'),
-
-  body('tags.*')
-    .if(body('tags').exists())
-    .isString().withMessage('Each tag must be a string')
-    .trim()
-    .isLength({ max: 80 }).withMessage('Each tag must not exceed 80 characters'),
-
-  body('location_ids')
-    .optional({ nullable: true })
-    .isArray({ max: 100 }).withMessage('Location tags must be an array with at most 100 entries'),
-
-  body('location_ids.*')
-    .if(body('location_ids').exists())
-    .isMongoId().withMessage('Each location tag must be a valid id'),
-
-  body('asset_ids')
-    .optional({ nullable: true })
-    .isArray({ max: 100 }).withMessage('Asset tags must be an array with at most 100 entries'),
-
-  body('asset_ids.*')
-    .if(body('asset_ids').exists())
-    .isMongoId().withMessage('Each asset tag must be a valid id'),
-
-  body('description')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Description must be a string')
-    .trim()
-    .isLength({ max: 4000 }).withMessage('Description must not exceed 4000 characters'),
-
-  body('required_parts')
-    .optional({ nullable: true })
-    .isArray({ max: 100 }).withMessage('Required parts must be an array with at most 100 entries'),
-
-  body('required_parts.*.part_id')
-    .optional({ nullable: true, checkFalsy: true })
-    .isMongoId().withMessage('Each required part id must be a valid id'),
-
-  body('required_parts.*.part_name')
-    .if(body('required_parts').exists())
-    .isString().withMessage('Each required part name must be a string')
-    .trim()
-    .isLength({ max: 180 }).withMessage('Each required part name must not exceed 180 characters'),
-
-  body('required_parts.*.part_number')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Each required part number must be a string')
-    .trim(),
-
-  body('required_parts.*.barcode')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Each required part barcode must be a string')
-    .trim(),
-
-  body('required_parts.*.quantity')
-    .if(body('required_parts').exists())
-    .isFloat({ gt: 0, max: 1000000 }).withMessage('Each required part quantity must be greater than zero'),
-
-  body('required_parts.*.unit')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Each required part unit must be a string')
-    .trim(),
-
-  body('required_parts.*.notes')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Each required part note must be a string')
-    .trim(),
-
-  body('version_notes')
-    .optional({ nullable: true, checkFalsy: true })
-    .isString().withMessage('Version notes must be a string')
-    .trim()
-    .isLength({ max: 2000 }).withMessage('Version notes must not exceed 2000 characters'),
-
-  body('steps')
-    .optional({ nullable: true })
-    .isArray().withMessage('Steps must be an array')
-    .custom((value) => validateProcedureItems(value || []))
+  ...procedureFields()
 ];

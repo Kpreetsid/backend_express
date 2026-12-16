@@ -30,7 +30,9 @@ export function createTwoStepMailer(createTransport: TransportFactory = nodemail
         const transporter = createTransport(authMailTransportOptions());
         const info = await transporter.sendMail({
           from: `Presage Insights <${mailCredential.from}>`, to: email,
+          ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
           subject: 'Your Presage CMMS login verification code',
+          headers: { IsTransactional: 'True' },
           ...message,
           sensitive: true
         });

@@ -11,7 +11,7 @@ interface CacheState {
 
 const timeoutMS = 3000;
 const writeOptions = { timeoutMS, writeConcern: { w: 'majority' as const } };
-const stateId = (accountId: string) => JSON.stringify([redisConfig.keyPrefix, accountId]);
+const stateId = (accountId: string) => JSON.stringify([redisConfig.keyPrefix, process.env.NODE_ENV || 'development', accountId]);
 function collection() {
   const db = mongoose.connection.db;
   if (!db) throw new Error('CMMS cache state database is unavailable');

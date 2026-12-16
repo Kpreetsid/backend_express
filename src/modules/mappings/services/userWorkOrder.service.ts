@@ -40,7 +40,7 @@ class UserWorkOrderService {
       account_id,
       visible: true
     });
-    if (session) orderQuery.session(session);
+    if (session) orderQuery.session(session ?? null);
     if (await orderQuery !== uniqueOrderIds.length) {
       throw Object.assign(new Error('Every work order must belong to the active account'), { status: 404 });
     }
@@ -51,7 +51,7 @@ class UserWorkOrderService {
         account_id,
         user_status: 'active'
       });
-      if (session) userQuery.session(session);
+      if (session) userQuery.session(session ?? null);
       if (await userQuery !== uniqueUserIds.length) {
         throw Object.assign(new Error('Every assignee must be active and belong to the active account'), { status: 400 });
       }

@@ -33,7 +33,7 @@ class MapUserToAssetService {
     const assetsNeedingDefaults = data.filter((mapping: any) => mapping.assetId && mapping.notifications == null);
     const assets = assetsNeedingDefaults.length
       ? await AssetModel.find({ _id: { $in: assetsNeedingDefaults.map((mapping: any) => mapping.assetId) } })
-        .select('_id alarmType').lean().session(session)
+        .select('_id alarmType').lean().session(session ?? null)
       : [];
     const assetsById = new Map(assets.map((asset: any) => [String(asset._id), asset]));
     const mappings = data.map((mapping: any) => {
@@ -190,7 +190,7 @@ class MapUserToAssetService {
       locationId: helperService.validateObjectId(locationId),
     })
       .select("_id")
-      .lean().session(session);
+      .lean().session(session ?? null);
     for (const { _id } of assetList) {
       await this.updateUserMapping(String(_id), userIdList, [], [], session);
     }
@@ -209,7 +209,7 @@ class MapUserToAssetService {
     if (effectiveRemoved.length > 0) {
       await this.removeChildAssetMapping(assetId, effectiveRemoved, session);
     }
-    const assetChildList = await AssetModel.find({ parent_id: helperService.validateObjectId(assetId) }).select("_id").lean().session(session);
+    const assetChildList = await AssetModel.find({ parent_id: helperService.validateObjectId(assetId) }).select("_id").lean().session(session ?? null);
     for (const { _id } of assetChildList) {
       const childExisting = await this.getDataByAssetId(String(_id));
       const childUserList = childExisting.map((d: any) => String(d.userId));
@@ -238,7 +238,7 @@ class MapUserToAssetService {
       { session }
     );
 
-    const assetChildList = await AssetModel.find({ parent_id: assetObjectId }).select("_id").lean().session(session);
+    const assetChildList = await AssetModel.find({ parent_id: assetObjectId }).select("_id").lean().session(session ?? null);
     for (const { _id } of assetChildList) {
       await this.updateFlagOnAssetUpdate(String(_id), userIdList, alarmType, session);
     }
@@ -288,7 +288,7 @@ export const mapUserToAssetService = new MapUserToAssetService();
 
 export const updateLocationAssetMapping = async (locationId: string, userIdList: string[], inheritedAdded: string[] = [], inheritedRemoved: string[] = [], session?: any) => {
   const locationObjectId = helperService.validateObjectId(locationId);
-  const locationMappings = await MapUserAssetLocationModel.find({ locationId: locationObjectId, userId: { $exists: true } }).lean().session(session);
+  const locationMappings = await MapUserAssetLocationModel.find({ locationId: locationObjectId, userId: { $exists: true } }).lean().session(session ?? null);
   const existingUsers = locationMappings.map(d => String(d.userId));
   const addedUsers = userIdList.filter(id => !existingUsers.includes(id));
   const removedUsers = existingUsers.filter(id => !userIdList.includes(id));
@@ -302,10 +302,10 @@ export const updateLocationAssetMapping = async (locationId: string, userIdList:
     const effectiveRemovedIds = helperService.validateObjectIds(effectiveRemoved.join(','));
     await MapUserAssetLocationModel.deleteMany({ locationId: locationObjectId, userId: { $in: effectiveRemovedIds } }, { session });
   }
-  const assets = await AssetModel.find({ locationId: locationObjectId }).select('_id').lean().session(session);
+  const assets = await AssetModel.find({ locationId: locationObjectId }).select('_id').lean().session(session ?? null);
   for (const asset of assets) {
     const assetId = helperService.validateObjectId(String(asset._id));
-    const assetMappings = await MapUserAssetLocationModel.find({ assetId, userId: { $exists: true } }).lean().session(session);
+    const assetMappings = await MapUserAssetLocationModel.find({ assetId, userId: { $exists: true } }).lean().session(session ?? null);
     const assetUsers = assetMappings.map(d => String(d.userId));
     const assetAdded = effectiveAdded.filter(id => !assetUsers.includes(id));
     const assetRemoved = effectiveRemoved.filter(id => assetUsers.includes(id));
@@ -317,18 +317,18 @@ export const updateLocationAssetMapping = async (locationId: string, userIdList:
       const assetRemovedIds = helperService.validateObjectIds(assetRemoved.join(','));
       await MapUserAssetLocationModel.deleteMany({ assetId, userId: { $in: assetRemovedIds } }, { session });
     }
-    const childAssets = await AssetModel.find({ parent_id: assetId }).select('_id').lean().session(session);
+    const childAssets = await AssetModel.find({ parent_id: assetId }).select('_id').lean().session(session ?? null);
     for (const child of childAssets) {
       const childAssetId = helperService.validateObjectId(String(child._id));
-      const childMappings = await MapUserAssetLocationModel.find({ assetId: childAssetId, userId: { $exists: true } }).lean().session(session);
+      const childMappings = await MapUserAssetLocationModel.find({ assetId: childAssetId, userId: { $exists: true } }).lean().session(session ?? null);
       const childUsers = childMappings.map(d => String(d.userId));
       await updateLocationAssetMapping(String(child._id), childUsers, assetAdded, assetRemoved, session);
     }
   }
-  const childLocations = await LocationModel.find({ parent_id: locationObjectId }).select('_id').lean().session(session);
+  const childLocations = await LocationModel.find({ parent_id: locationObjectId }).select('_id').lean().session(session ?? null);
   for (const child of childLocations) {
     const childLocationId = helperService.validateObjectId(String(child._id));
-    const childMappings = await MapUserAssetLocationModel.find({ locationId: childLocationId, userId: { $exists: true } }).lean().session(session);
+    const childMappings = await MapUserAssetLocationModel.find({ locationId: childLocationId, userId: { $exists: true } }).lean().session(session ?? null);
     const childUsers = childMappings.map(d => String(d.userId));
     await updateLocationAssetMapping(String(child._id), childUsers, effectiveAdded, effectiveRemoved, session);
   }

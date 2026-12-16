@@ -127,12 +127,19 @@ export class UserLogConsumer {
       } catch (error) {
         if (!(error instanceof Error) || !/(?:unknown command|NOPERM).*xautoclaim/i.test(error.message)) throw error;
         this.autoClaimAvailable = false;
-        console.warn('[UserLogConsumer] Redis does not allow XAUTOCLAIM; only pending entries for this consumer will be retried.');
+        console.warn('[UserLogConsumer] Redis does not allow XAUTOCLAIM; recovering idle pending entries with XPENDING/XCLAIM.');
       }
     }
-    const pending = await client.xreadgroup('GROUP', USER_LOGS_CONSUMER_GROUP, CONSUMER_NAME,
-      'COUNT', BATCH_SIZE, 'STREAMS', USER_LOGS_STREAM_KEY, '0');
-    const messages = pending?.[0]?.[1] || [];
+    // Inclusive ranges also work with Redis 5/6.0. Skip the cursor overlap and
+    // scan a bounded page so active consumers keep their visibility window.
+    const pending = await client.xpending(USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP,
+      this.claimCursor, '+', BATCH_SIZE) as [string, string, number, number][];
+    const cursor = this.claimCursor;
+    this.claimCursor = pending.length === BATCH_SIZE ? pending[pending.length - 1][0] : '0-0';
+    const ids = pending.filter(([id, , idle]) => id !== cursor && idle >= CLAIM_AFTER_MS).map(([id]) => id);
+    if (!ids.length) return;
+    const messages = await client.xclaim(USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP,
+      CONSUMER_NAME, CLAIM_AFTER_MS, ...ids);
     if (messages.length) await this.processBatch(messages, client);
   }
 

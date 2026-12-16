@@ -248,7 +248,7 @@ class LocationService {
       totalIds.push(...childIds);
       const objectIds = helperService.validateObjectIds(totalIds.join(','));
       await mapUserToLocationService.removeLocationListMapping(totalIds, session);
-      const getAssetsByLocationId = await AssetModel.find({ locationId: { $in: objectIds }, account_id }).session(session);
+      const getAssetsByLocationId = await AssetModel.find({ locationId: { $in: objectIds }, account_id }).session(session ?? null);
       if (getAssetsByLocationId?.length > 0) {
         const assetIds: any = getAssetsByLocationId.map(asset => asset._id);
         await mapUserToAssetService.removeAssetListMapping(assetIds, session);

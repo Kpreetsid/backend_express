@@ -34,7 +34,7 @@ class WorkOrderActivityService {
     }).select('_id order_no title').lean();
 
     if (session) {
-      query.session(session);
+      query.session(session ?? null);
     }
 
     return query;

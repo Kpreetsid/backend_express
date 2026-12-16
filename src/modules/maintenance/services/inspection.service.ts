@@ -199,7 +199,7 @@ class InspectionService {
         account_id: user.account_id,
         visible: true
       });
-      const inspection: any = session ? await query.session(session) : await query;
+      const inspection: any = session ? await query.session(session ?? null) : await query;
       if (!inspection) {
         throw Object.assign(new Error('Inspection not found'), { status: 404 });
       }

@@ -360,7 +360,7 @@ class PayloadCryptoService {
     if (apiIndex >= 0) {
       return normalized.slice(apiIndex);
     }
-    return normalized === '/api' ? normalized : normalized;
+    return normalized;
   }
 }
 
