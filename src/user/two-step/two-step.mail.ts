@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mailCredential } from '../../configDB';
+import { confirmSmtpAcceptance, mailSender, smtpOptions } from '../../_config/mail-transport';
 
 type TransportFactory = (options: any) => { sendMail: (payload: any) => Promise<any> };
 const unavailable = () => Object.assign(new Error('Verification email could not be delivered. Please try again later.'),
@@ -24,25 +24,15 @@ export function createTwoStepMailer(createTransport: TransportFactory = nodemail
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !/^\d{4}$/.test(code)) throw unavailable();
       try {
         const message = renderTwoStepLoginEmail(code);
-        // Avoid the legacy mailer, which accepts unverified certificates and
-        // writes message bodies/SMTP responses to mail_logs.
-        const transporter = createTransport({
-          host: mailCredential.host, port: mailCredential.port,
-          secure: mailCredential.port === 465, requireTLS: true,
-          tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
-          auth: { user: mailCredential.user, pass: mailCredential.pass },
-          logger: false, debug: false, disableFileAccess: true, disableUrlAccess: true,
-          connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000
-        });
+        // Always encrypt verification codes and keep them out of mail_logs.
+        const transporter = createTransport(smtpOptions(true));
         const info = await transporter.sendMail({
-          from: `Presage Insights <${mailCredential.from}>`, to: email,
+          from: mailSender(), to: email,
           subject: 'Your Presage CMMS login verification code',
           ...message,
           sensitive: true
         });
-        const accepted = Array.isArray(info?.accepted) && info.accepted.some((recipient: any) =>
-          String(typeof recipient === 'string' ? recipient : recipient?.address).toLowerCase() === email.toLowerCase());
-        if (!accepted || (Array.isArray(info?.rejected) && info.rejected.length)) throw unavailable();
+        confirmSmtpAcceptance(email, info);
       } catch {
         // Never retain or log SMTP exceptions: they may contain credentials or code.
         throw unavailable();

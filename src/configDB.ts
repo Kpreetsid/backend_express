@@ -123,11 +123,14 @@ export const cacheConfig = {
 };
 
 export const mailCredential = {
+  backend: process.env.MAIL_BACKEND?.trim() || 'smtp',
   host: process.env.MAIL_HOST!,
-  port: parseInt(process.env.MAIL_PORT!),
+  port: Number(process.env.MAIL_PORT),
   user: process.env.MAIL_USER!,
   pass: process.env.MAIL_PASS!,
-  from: process.env.MAIL_FROM!,
+  timeout: Number(process.env.MAIL_TIMEOUT || 15), // seconds
+  useTLS: envBoolean(process.env.MAIL_USE_TLS, true),
+  from: process.env.MAIL_FROM?.trim() || process.env.DEFAULT_FROM_EMAIL?.trim() || '',
   loginUrl: process.env.MAIL_LOGIN_URL!
 };
 

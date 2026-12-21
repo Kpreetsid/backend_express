@@ -1,5 +1,6 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { mailCredential } from '../configDB';
+import { confirmSmtpAcceptance, mailSender, smtpOptions } from './mail-transport';
 import { emailLoginService } from '../user/email-login/email-login.service';
 import crypto from 'crypto';
 import { escape } from 'lodash';
@@ -17,37 +18,24 @@ interface MailPayload {
 }
 
 export class MailerService {
-  private readonly transporter: Transporter;
-
-  constructor() {
-    this.transporter = nodemailer.createTransport({
-      host: mailCredential.host,
-      port: mailCredential.port,
-      tls: { rejectUnauthorized: false },
-      auth: {
-        user: mailCredential.user,
-        pass: mailCredential.pass
-      }
-    });
-  }
+  private transporter?: Transporter;
 
   private async send({ to, subject, html, sensitive = false }: MailPayload): Promise<void> {
     const mailLog: IMailLog = new MailLogModel({ to, subject, html: sensitive ? '[Verification content redacted]' : html });
     try {
-      await this.transporter.verify();
-      console.log('Mail verified');
+      this.transporter ??= nodemailer.createTransport(smtpOptions());
       const info = await this.transporter.sendMail({
-        from: `Presage Insights <${mailCredential.from}>`,
+        from: mailSender(),
         to,
         subject,
         html
       });
+      confirmSmtpAcceptance(to, info);
       if (!sensitive) mailLog.messageId = info.messageId;
-      if (!sensitive) mailLog.mailInfo = info;
+      if (!sensitive) mailLog.mailInfo = { ...info, stage: 'smtp_accepted' };
       mailLog.status = 'success';
-      if (!sensitive) console.log(`Message Id: ${info.messageId}, Accepted: ${info.accepted}, Rejected: ${info.rejected}, Response: ${info.response}`);
     } catch (error: any) {
-      console.error('Error sending email:', sensitive ? 'Verification delivery failed' : error);
+      console.error('SMTP submission failed', { responseCode: Number(error?.responseCode) || undefined });
       mailLog.status = 'failed';
       mailLog.error = sensitive ? 'Verification delivery failed' : error;
       throw error;
