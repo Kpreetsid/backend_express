@@ -31,6 +31,7 @@ export class MailerService {
         html
       });
       confirmSmtpAcceptance(to, info);
+      console.log(info);
       if (!sensitive) mailLog.messageId = info.messageId;
       if (!sensitive) mailLog.mailInfo = { ...info, stage: 'smtp_accepted' };
       mailLog.status = 'success';
