@@ -10,6 +10,8 @@ const splitOrigins = (value?: string): string[] => {
 const defaultAllowedOrigins = [
   'http://localhost:4200',
   'http://localhost:4300',
+  'http://192.168.68.128:4200',
+  'http://192.168.68.125:4200',
   'https://new.presageinsights.ai',
   'https://app.presageinsights.ai'
 ];
