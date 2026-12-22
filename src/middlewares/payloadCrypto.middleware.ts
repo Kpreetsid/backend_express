@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { createHash, timingSafeEqual } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { payloadCryptoService, PayloadCryptoKeyRecord } from '../_config/payloadCrypto';
 import { cookieAuth } from '../configDB';
@@ -11,6 +12,7 @@ const NONCE_HEADER = 'x-cmms-crypto-nonce';
 const ENCRYPT_REQUEST_HEADER = 'x-cmms-crypto-encrypt-request';
 const ENCRYPT_RESPONSE_HEADER = 'x-cmms-crypto-encrypt-response';
 const FORM_FIELDS_KEY = '__cmms_crypto_fields';
+const CRYPTO_BYPASS_HEADER = 'x-cmms-crypto-bypass-key';
 
 interface PayloadCryptoContext {
   encryptedRequest: boolean;
@@ -28,6 +30,10 @@ interface AccountPayloadCryptoPolicy {
 
 export const payloadCryptoRequestMiddleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    if (hasValidCryptoBypassKey(req)) {
+      next();
+      return;
+    }
     if (!payloadCryptoService.isEnabled()) {
       next();
       return;
@@ -139,6 +145,10 @@ export const payloadCryptoMultipartMiddleware = (req: Request, _res: Response, n
 
 export const payloadCryptoResponseMiddleware = () => {
   return (req: Request, res: Response, next: NextFunction): void => {
+    if (hasValidCryptoBypassKey(req)) {
+      next();
+      return;
+    }
     const originalJson = res.json.bind(res);
     const originalSend = res.send.bind(res);
 
@@ -170,6 +180,17 @@ export const payloadCryptoResponseMiddleware = () => {
     next();
   };
 };
+
+function hasValidCryptoBypassKey(req: Request): boolean {
+  const configuredKey = process.env.CRYPTO_BYPASS_KEY;
+  const suppliedKey = req.headers[CRYPTO_BYPASS_HEADER];
+  if (!configuredKey || typeof suppliedKey !== 'string' || !suppliedKey || suppliedKey.length > 4096) {
+    return false;
+  }
+  const configuredDigest = createHash('sha256').update(configuredKey).digest();
+  const suppliedDigest = createHash('sha256').update(suppliedKey).digest();
+  return timingSafeEqual(configuredDigest, suppliedDigest);
+}
 
 function prepareResponseBody(req: Request, res: Response, body: any): any {
   const context = getResponseCryptoContext(req);
