@@ -120,12 +120,15 @@ export const redisConfig = {
 };
 
 export const mailCredential = {
+  backend: process.env.MAIL_BACKEND?.trim() || 'smtp',
   host: process.env.MAIL_HOST!,
-  port: envNumber(process.env.MAIL_PORT, 2525),
+  port: Number(process.env.MAIL_PORT ?? 2525),
   user: process.env.MAIL_USER!,
   pass: process.env.MAIL_PASS!,
-  from: process.env.MAIL_FROM!,
-  replyTo: process.env.MAIL_REPLY_TO || process.env.MAIL_FROM!,
+  timeout: Number(process.env.MAIL_TIMEOUT || 15), // seconds
+  useTLS: envBoolean(process.env.MAIL_USE_TLS, true),
+  from: process.env.MAIL_FROM?.trim() || process.env.DEFAULT_FROM_EMAIL?.trim() || '',
+  replyTo: process.env.MAIL_REPLY_TO?.trim() || process.env.MAIL_FROM?.trim(),
   loginUrl: process.env.MAIL_LOGIN_URL!
 };
 

@@ -1,5 +1,6 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { mailCredential } from '../configDB';
+import { confirmSmtpAcceptance, mailSender, smtpOptions } from './mail-transport';
 import { emailLoginService } from '../user/email-login/email-login.service';
 import crypto from 'crypto';
 import { escape } from 'lodash';
@@ -18,25 +19,7 @@ interface MailPayload {
 }
 
 export function createMailTransportOptions() {
-  const secure = mailCredential.port === 465;
-  return {
-    host: mailCredential.host,
-    port: mailCredential.port,
-    secure,
-    requireTLS: !secure,
-    tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' as const },
-    auth: {
-      user: mailCredential.user,
-      pass: mailCredential.pass
-    },
-    logger: false,
-    debug: false,
-    disableFileAccess: true,
-    disableUrlAccess: true,
-    connectionTimeout: 15_000,
-    greetingTimeout: 15_000,
-    socketTimeout: 30_000
-  };
+  return smtpOptions(true);
 }
 
 export function renderMailTemplate(template: string, data: Record<string, string>): string {
@@ -48,17 +31,14 @@ export function renderMailTemplate(template: string, data: Record<string, string
 }
 
 export class MailerService {
-  private readonly transporter: Transporter;
-
-  constructor() {
-    this.transporter = nodemailer.createTransport(createMailTransportOptions());
-  }
+  private transporter?: Transporter;
 
   private async send({ to, subject, html, text, sensitive = false }: MailPayload): Promise<void> {
     const mailLog: IMailLog = new MailLogModel({ to, subject, html: sensitive ? '[Verification content redacted]' : html });
     try {
+      this.transporter ??= nodemailer.createTransport(createMailTransportOptions());
       const info = await this.transporter.sendMail({
-        from: `Presage Insights <${mailCredential.from}>`,
+        from: mailSender(),
         ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
         to,
         subject,
@@ -66,13 +46,12 @@ export class MailerService {
         html,
         headers: { IsTransactional: 'True', 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
       });
-      console.log(info);
+      confirmSmtpAcceptance(to, info);
       if (!sensitive) mailLog.messageId = info.messageId;
-      if (!sensitive) mailLog.mailInfo = info;
+      if (!sensitive) mailLog.mailInfo = { ...info, stage: 'smtp_accepted' };
       mailLog.status = 'success';
-      if (!sensitive) console.log(`Message Id: ${info.messageId}, Accepted: ${info.accepted}, Rejected: ${info.rejected}, Response: ${info.response}`);
     } catch (error: any) {
-      console.error('Error sending email:', sensitive ? 'Verification delivery failed' : error);
+      console.error('SMTP submission failed', { responseCode: Number(error?.responseCode) || undefined });
       mailLog.status = 'failed';
       mailLog.error = sensitive ? 'Verification delivery failed' : error;
       throw error;
