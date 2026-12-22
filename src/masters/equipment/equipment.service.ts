@@ -173,7 +173,7 @@ class EquipmentService {
 
   async removeEquipmentById(match: any, userID: any) {
     return await withTransaction(async (session) => {
-      const childAssets = await AssetModel.find({ parent_id: match._id }).session(session);
+      const childAssets = await AssetModel.find({ parent_id: match._id }).session(session ?? null);
       if (childAssets && childAssets.length > 0) {
         await AssetModel.updateMany({ parent_id: match._id }, { visible: false, updatedBy: userID }, { session });
       }
@@ -184,7 +184,7 @@ class EquipmentService {
 
   async deleteEquipment(id: string): Promise<any> {
     return await withTransaction(async (session) => {
-      const childAssets = await AssetModel.find({ parent_id: id }).session(session);
+      const childAssets = await AssetModel.find({ parent_id: id }).session(session ?? null);
       if (childAssets && childAssets.length > 0) {
         for (const asset of childAssets) {
           await mapUserToAssetService.removeAssetMapping(`${asset._id}`, session);
@@ -504,7 +504,7 @@ class EquipmentService {
 
   async deleteAssetsById(assetId: any) {
     return await withTransaction(async (session) => {
-      const childData = await AssetModel.find({ parent_id: assetId }).session(session);
+      const childData = await AssetModel.find({ parent_id: assetId }).session(session ?? null);
       if (childData.length > 0) {
         for (const asset of childData) {
           await mapUserToAssetService.removeAssetMapping(`${asset._id}`, session);

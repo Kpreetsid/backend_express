@@ -1,3 +1,4 @@
+import { userLogStreamMetrics } from '../../_cache/streams/userLogMetrics';
 import { IUserLog } from '../../models/userLogs.model';
 import { LogWriter } from './LogWriter';
 
@@ -6,74 +7,51 @@ export interface LogQueueOptions {
   flushIntervalMs: number;
 }
 
-/**
- * LogQueue acts as the 'Producer' queue.
- * It stores incoming logs in memory (O(1) insertion) and flushes them 
- * asynchronously based on size or time limits.
- */
 export class LogQueue {
-  private buffer: Partial<IUserLog>[] = [];
+  private readonly buffer: Partial<IUserLog>[] = [];
   private readonly batchSize: number;
-  private readonly flushIntervalMs: number;
-  private timer: NodeJS.Timeout | null = null;
-  private isFlushing = false;
+  private readonly capacity: number;
+  private readonly timer: NodeJS.Timeout;
+  private flushing: Promise<void> | null = null;
+  private closed = false;
 
   constructor(options: LogQueueOptions) {
-    this.batchSize = options.batchSize;
-    this.flushIntervalMs = options.flushIntervalMs;
-    this.startTimer();
+    this.batchSize = Math.max(1, Math.floor(options.batchSize) || 1);
+    this.capacity = this.batchSize * 10;
+    this.timer = setInterval(() => void this.flush(), options.flushIntervalMs);
+    this.timer.unref();
   }
 
-  /**
-   * Pushes a log into the memory queue instantly.
-   */
   public push(log: Partial<IUserLog>): void {
-    this.buffer.push(log);
-    if (this.buffer.length >= this.batchSize) {
-      // Don't await the flush, keep it asynchronous to avoid blocking
-      void this.flush();
-    }
-  }
-
-  /**
-   * Flushes the current buffer to the LogWriter.
-   */
-  public async flush(): Promise<void> {
-    if (this.isFlushing || this.buffer.length === 0) {
+    if (this.closed || this.buffer.length >= this.capacity) {
+      userLogStreamMetrics.queueRejected += 1;
       return;
     }
-
-    this.isFlushing = true;
-
-    // Safely drain the current buffer so new logs can accumulate simultaneously
-    const batch = this.buffer.splice(0, this.buffer.length);
-
-    try {
-      await LogWriter.writeBatch(batch);
-    } catch (error) {
-      console.error('[LogQueue] Unhandled error in flush operation:', error);
-      // In a more complex queue, we might re-unshift these failed logs back into the buffer.
-      // However, LogWriter already has fallback mechanisms (MongoDB), so if it fails completely, 
-      // the data is discarded to protect memory limits.
-    } finally {
-      this.isFlushing = false;
-    }
+    this.buffer.push(log);
+    if (this.buffer.length >= this.batchSize) void this.flush();
   }
 
-  /**
-   * Shuts down the queue and forces a final flush.
-   */
+  public flush(): Promise<void> {
+    this.flushing ??= this.drain().finally(() => { this.flushing = null; });
+    return this.flushing;
+  }
+
   public async shutdown(): Promise<void> {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
+    this.closed = true;
+    clearInterval(this.timer);
     await this.flush();
+    // A concurrent flush may have already taken its final batch before shutdown.
+    if (this.buffer.length) await this.flush();
   }
 
-  private startTimer(): void {
-    this.timer = setInterval(() => {
-      void this.flush();
-    }, this.flushIntervalMs);
+  private async drain(): Promise<void> {
+    while (this.buffer.length) {
+      const batch = this.buffer.splice(0, this.batchSize);
+      try {
+        await LogWriter.writeBatch(batch);
+      } catch {
+        console.error('[LogQueue] Some user activity logs could not be persisted');
+      }
+    }
   }
 }

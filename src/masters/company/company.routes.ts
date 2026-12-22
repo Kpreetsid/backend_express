@@ -1,4 +1,5 @@
 import express from 'express';
+import { controllerCache } from '../../_cache/controllerCache.service';
 import { hasAccountFeature } from '../../middlewares/permission';
 import { companyController } from './company.controller';
 import { validateParamId } from '../../middlewares/validate';
@@ -14,7 +15,7 @@ export default (router: express.Router) => {
     companyRouter.patch('/sensor-uptime-emails', hasAccountFeature('reports_sensor_data_tracking', 'edit'), sensorEmailValidator, validate, companyController.updateSensorUptimeEmails);
     companyRouter.patch('/profile', companyProfileController.updateProfile);
     companyRouter.get('/two-step-auth', getTwoStepSettings);
-    companyRouter.patch('/two-step-auth', updateTwoStepSettings);
+    companyRouter.patch('/two-step-auth', controllerCache.mutation(updateTwoStepSettings));
     companyRouter.get('/subscription-limits', companyController.getSubscriptionLimits);
     companyRouter.get('/api-key', requireFirstUser, companyController.getApiKey);
     companyRouter.post('/api-key/generate', requireFirstUser, companyController.generateApiKey);

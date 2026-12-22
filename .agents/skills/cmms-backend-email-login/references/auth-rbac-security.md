@@ -3,6 +3,7 @@
 ## Local source map
 
 - src/_config/auth.ts exposes authenticateTokenContext/isAuthenticated and verifies tokens/session state, user/account/role context and effective permissions. Trace Redis session lookup and Mongo fallback before editing.
+- Redis session metadata is an acceleration layer; MongoDB token state remains authoritative. Blacklist entries contain token hashes, never raw tokens. Review [Redis guidance](REDIS.md) for Redis failure and TTL boundaries.
 - src/_role/ and src/middlewares/permission.ts own effective access and role checks. Authenticated mounts do not replace per-operation/object authorization.
 - src/user/authentication/ owns login, refresh, logout and cookies; src/middlewares/csrf.middleware.ts, src/_config/cors.ts and payloadCrypto.middleware.ts have separate policies. Preserve ordering and applicable exemptions.
 - Email/support credentials are separate flows; see EMAIL-LOGIN-TOKENS.md. An internal route's name is not authorization.
@@ -10,6 +11,16 @@
 Use signature verification, configured algorithms/issuer/audience, expiry and current session/user/account state for authorization. jwt.decode alone is not verification. Preserve revocation, password/session invalidation and account-permission versions. Treat caller IDs, headers, roles and redirects as untrusted until verified.
 
 Scope reads, writes, joins, cached responses and events by account/object access. Test anonymous, wrong account, forbidden role, inactive identity, expired/revoked/tampered token, stale permissions, refresh/logout and replay where affected. Never log tokens, OTPs, cookies, passwords or credential-bearing URLs. Existing safeguards need tests; this is not a security audit pass.
+
+Request response caching is limited to admins when Redis is enabled; non-admin reads must execute their visibility/object filters. A cached response must not become an authorization source.
+
+## User role changes
+
+After a successful role change commits (or standalone reconciliation completes), the API emits `user_permissions_changed` with `{ accountId, userId }` to that user's authenticated Socket.IO room. The frontend treats this as an invalidation hint and fetches `/api/users/me`; permission data and credentials are not sent in the event. Request authentication continues to load current user/role data from the database. Disconnected clients use their existing foreground/30-second permission refresh fallback. Multiple API processes need a shared Socket.IO adapter for immediate delivery across processes.
+
+`usersService.updateUserDetails()` resets both stored permission maps (`data` and `roleMenu`) to the new role's creation defaults when `user_role` changes. Same-role/profile edits preserve custom grants. The reset updates the existing tenant/user permission record or creates it if missing; account permission caps continue to apply when effective permissions are calculated.
+
+Role changes always use the existing standalone reconciliation path; the compatibility helper no longer creates transactions. Reconciliation rechecks the current user after each permission write and reconciles a newer role change (up to five writes), so a late promotion does not leave its defaults after a completed demotion. On failure it conditionally restores its own user-role write, or reconciles the newer role without undoing another request. Standalone writes are not atomic across documents: process termination, persistent database failures or an ambiguous write outcome can still require repair. A detected conflicting update returns 409. Failed role-change recovery rebuilds creation defaults for the restored/current role and can replace its customized permissions. Same-role profile edits preserve custom permissions.
 
 ## Two-step password login
 

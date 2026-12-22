@@ -7,7 +7,7 @@
  */
 
 import { RedisUtils } from '../utils/redis.service';
-import { isRedisReady } from '../_config/redis';
+import { isRedisCacheReady, getRedisClient } from '../_config/redis';
 
 export type CacheMissLoader<T> = () => Promise<T>;
 
@@ -21,7 +21,7 @@ class CacheManagerService {
    * Checks if Redis is available. Safely silences errors.
    */
   isAvailable(): boolean {
-    return isRedisReady();
+    return isRedisCacheReady();
   }
 
   /**
@@ -99,24 +99,11 @@ class CacheManagerService {
     const value = await loader();
 
     if (this.isAvailable() && value !== null && value !== undefined) {
-      // Fire-and-wait (not fire-and-forget): ensures key is available by next request
+      // Best-effort cache population; the source remains authoritative.
       void this.set(key, value, ttl);
     }
 
     return { value, hit: false };
-  }
-
-  /**
-   * Account-aware Cache-aside pattern: checks if Redis is enabled for the specific account.
-   * If Redis is disabled for the account, bypasses Redis completely.
-   */
-  async getOrSetForAccount<T>(
-    accountId: string,
-    key: string,
-    ttl: number,
-    loader: CacheMissLoader<T>
-  ): Promise<GetOrSetResult<T>> {
-    return this.getOrSet(key, ttl, loader);
   }
 
   /**
@@ -127,7 +114,7 @@ class CacheManagerService {
     if (!this.isAvailable()) return false;
     try {
       const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-      const client = (RedisUtils as any).client ? (RedisUtils as any).client() : null;
+      const client = getRedisClient();
       if (!client) return false;
       const result = await client.set(key, serialized, 'EX', ttlSeconds, 'NX');
       return result === 'OK';

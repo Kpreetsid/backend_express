@@ -4,18 +4,9 @@ import { idStandardizationPlugin } from "./mongoosePlugins";
 
 mongoose.plugin(idStandardizationPlugin);
 
-const buildHostList = (): string => {
-  const hosts = database.hosts || database.host;
-  return hosts
-    .split(',')
-    .map((host) => host.trim())
-    .filter(Boolean)
-    .map((host) => host.includes(':') ? host : `${host}:${database.port}`)
-    .join(',');
-};
-
 export class MongoConnection {
   private static instance: typeof mongoose | null = null;
+  private static listenersRegistered = false;
 
   static async connect(): Promise<typeof mongoose> {
     if (this.instance) {
@@ -32,7 +23,8 @@ export class MongoConnection {
       if (hasCredentials && database.authSource) {
         query.set("authSource", database.authSource);
       }
-      const mongoUri = `mongodb://${credentials}${buildHostList()}/${database.databaseName}?${query.toString()}`;
+      const host = database.host.includes(':') ? database.host : `${database.host}:${database.port}`;
+      const mongoUri = `mongodb://${credentials}${host}/${database.databaseName}?${query.toString()}`;
       await mongoose.connect(mongoUri, {
         autoCreate: true,
         maxPoolSize: database.maxPoolSize,
@@ -40,10 +32,14 @@ export class MongoConnection {
       });
       console.log("✅ MongoDB connected (pooled connection)");
       this.instance = mongoose;
-      // 🟦 Optional event listeners
-      mongoose.connection.on("connected", () => console.log("📡 Mongoose connected"));
-      mongoose.connection.on("error", (err) => console.error("❗ Mongoose error:", err));
-      mongoose.connection.on("disconnected", () => console.log("🔌 Mongoose disconnected"));
+      // The default Mongoose connection survives disconnect/reconnect cycles.
+      // Register its lifecycle handlers once rather than accumulating listeners.
+      if (!this.listenersRegistered) {
+        mongoose.connection.on("connected", () => console.log("📡 Mongoose connected"));
+        mongoose.connection.on("error", (err) => console.error("❗ Mongoose error:", err));
+        mongoose.connection.on("disconnected", () => console.log("🔌 Mongoose disconnected"));
+        this.listenersRegistered = true;
+      }
       return mongoose;
     } catch (error) {
       console.error('❌ MongoDB connection error:', error);

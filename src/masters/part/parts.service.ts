@@ -602,7 +602,7 @@ class PartsService {
         _id: helperService.validateObjectId(String(id)),
         account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
 
       if (!existingPart) {
         return null;
@@ -617,7 +617,7 @@ class PartsService {
       delete normalizedBody.sync_version;
       const updatedPart = await PartsModel.findOneAndUpdate(updateFilter, normalizedBody, { returnDocument: 'after', session });
       if (!updatedPart && expectedVersion !== undefined) {
-        throw createSyncConflict(await PartsModel.findById(id).session(session));
+        throw createSyncConflict(await PartsModel.findById(id).session(session ?? null));
       }
 
       if (updatedPart && changedFields.length > 0) {
@@ -646,7 +646,7 @@ class PartsService {
         _id: helperService.validateObjectId(String(id)),
         account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
 
       if (!part) {
         throw Object.assign(new Error('Part not found'), { status: 404 });
@@ -686,7 +686,7 @@ class PartsService {
           _id: destinationPartId,
           account_id,
           visible: true
-        }).session(session);
+        }).session(session ?? null);
 
         if (!destinationPart) {
           throw Object.assign(new Error('Destination part record not found'), { status: 404 });
@@ -1120,7 +1120,7 @@ class PartsService {
         _id: helperService.validateObjectId(String(id)),
         account_id,
         visible: true
-      }).session(session);
+      }).session(session ?? null);
 
       if (!count) {
         throw Object.assign(new Error('Cycle count not found'), { status: 404 });
@@ -1137,7 +1137,7 @@ class PartsService {
           _id: count.part_id,
           account_id,
           visible: true
-        }).session(session);
+        }).session(session ?? null);
 
         if (!part) {
           throw Object.assign(new Error('Part not found for cycle count approval'), { status: 404 });

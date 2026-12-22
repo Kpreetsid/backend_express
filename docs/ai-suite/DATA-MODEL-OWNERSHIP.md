@@ -16,3 +16,5 @@
 | Token sessions and email credentials | Each backend's auth/token modules; CMMS email-login model | Distinct token purpose, expiry and revocation |
 
 Never copy a model file between repositories without checking collection name, owning connection, indexes, uniqueness, serialization transform, tenant filter and migration/release impact. For multi-document updates assess transaction/session availability and rollback semantics.
+
+Local CMMS_API now always uses standalone writes: the legacy withTransaction helper opens no transaction and does not roll back or replay. Preserve explicit compensation and single-document concurrency predicates. See [standalone MongoDB](../ai/STANDALONE-MONGODB.md).

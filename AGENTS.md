@@ -6,11 +6,11 @@ Resolve code paths and commands in these guides against the CMMS_API root. Scope
 
 ## Project map
 
-- Local structure inspected on feature/two-step-auth, 2026-11-12; check current HEAD at task start. Historical SHAs are retained in docs/ai provenance. Express 5.3, TypeScript 6, Mongoose 9.11, CommonJS package with NodeNext resolution and strict TypeScript. Confirm versions and branch before work.
-- src/app.ts owns middleware and API mounts; src/nonAuthRoutes.ts registers public user flows; src/server.ts starts the listener and initializes MongoDB, Redis, change streams, Socket.IO, cron and the user-log consumer.
+- Local infrastructure rechecked on master at 488affec6bc4fcd1d32127c62d45eb78e9f420ff, 2026-12-11; check current HEAD at task start. Historical SHAs are retained in docs/ai provenance. Express 5.3, TypeScript 6, Mongoose 9.11, CommonJS package with NodeNext resolution and strict TypeScript. Confirm versions and branch before work.
+- src/app.ts owns middleware and API mounts; src/nonAuthRoutes.ts registers public user flows; src/server.ts starts the listener and initializes standalone MongoDB, Redis, Socket.IO, cron and the user-log consumer.
 - Domain modules use routes/controllers/services in src/masters/, src/work/, src/user/, src/reports/ and src/transaction/. Models live in src/models/; shared infrastructure in src/_config/, src/_db/, src/_role/, src/_cache/, src/middlewares/ and src/utils/.
 - Two-step authentication is in src/user/two-step/; email-login and support-login are separate credential flows. See [auth](docs/ai/AUTH-RBAC-SECURITY.md).
-- See [architecture](docs/ai/ARCHITECTURE.md), [API contracts](docs/ai/API-CONTRACTS.md), [data](docs/ai/DATA-MONGOOSE.md), [testing](docs/ai/TESTING.md), and [task template](docs/ai/AGENT-TASK-TEMPLATE.md).
+- See [architecture](docs/ai/ARCHITECTURE.md), [API contracts](docs/ai/API-CONTRACTS.md), [data](docs/ai/DATA-MONGOOSE.md), [Redis cache/session/stream guidance](docs/ai/REDIS.md), [testing](docs/ai/TESTING.md), and [task template](docs/ai/AGENT-TASK-TEMPLATE.md).
 
 ## Work sequence
 
@@ -44,33 +44,9 @@ This checkout is CMMS_API in the local workspace. Read [local map](docs/ai-suite
 Use [$presage-cross-repo-change](.agents/skills/presage-cross-repo-change/SKILL.md) for authorized cross-application work. Shared and local pack skills live under `.agents/skills/`; read the relevant SKILL.md directly when it is absent from this chat's catalog. Instruction-only changes require static metadata/link/path/whitespace checks, not app startup or runtime tests. Preserve existing specialized skills rather than replacing them with pack copies.
 
 Use [skill ownership](docs/ai-suite/SKILL-ROUTING.md) to choose established project specialists over overlapping pack compatibility names. From the parent workspace load shared suite skills from the root once; local copies support standalone checkouts.
-# backend_express - Presage CMMS API
 
-## Shared instructions and ownership
+## Standalone persistence
 
-- Read `D:/presage/development/AGENTS.md` for shared rules and the three-project flow. This repository has its own Git root; explicitly load the parent guide.
-- This Express/TypeScript service owns MongoDB CMMS business records: accounts, users/permissions, asset/location hierarchy, work management, inventory, observations and notifications.
-- `../cmmsF` consumes these APIs. `../data_processors` owns monitoring persistence, ingestion and analytics. Preserve organization/asset identity and synchronization contracts across them.
+MongoDB change streams, replica-set probing, `CACHE_CHANGE_STREAMS_ENABLED` and `DB_HOSTS` support have been removed. Configure one `DB_HOST`/`DB_PORT`. `withTransaction` remains a compatibility name: it invokes the callback exactly once with no session and ignores legacy session arguments. Do not promise multi-document rollback or automatic replay. Preserve application compensation, tenant predicates and concurrency checks. Redis availability is controlled by `REDIS_ENABLED`; see [Redis guidance](docs/ai/REDIS.md) for cache revision behavior, session fallback, stream lifecycle and namespace rollout. MongoDB change-stream removal does not affect Redis log streams. See [standalone MongoDB](docs/ai/STANDALONE-MONGODB.md).
 
-## Where to look first
-
-- Server and API mounts: `src/server.ts`, `src/app.ts`; authentication: `src/_config/auth.ts` and the relevant middleware.
-- Business routes/controllers/services: the affected directory under `src/masters/`, `src/work/`, `src/transaction/`, `src/reports/`, or its actual route mount. Models: `src/models/`.
-- Processor integration: `src/api-processor/index.ts`, `src/utils/externalAPI.ts`, `src/utils/processor-url.ts`; OPC proxy: `src/routes/opcua.routes.ts`.
-- Analysis feature selections: `src/masters/analysisFeature/`. Trace the UI client when changing feature IDs or response shapes.
-- Shared context index: `../presage_project_context/00_INDEX.md`; deeper backend notes: `../presage_project_context/backend_express/`.
-- Current feature/function coverage: shared `03_COVERAGE_AUDIT.md` and backend `06_SOURCE_INVENTORY.json` / `06_SOURCE_INDEX.md`; search by symbol/path rather than loading the full catalogue.
-- Asset-train catalog/components: `src/catalog/` and `src/masters/asset/`. For authenticated guide browsing and PDF downloads, see `src/knowledge-base/knowledge-base.routes.ts`. Check the audit's unresolved Django child-component deletion contract before assuming that cross-service operation exists. No SAP adapter was found in the audited current `src/` tree.
-
-## Implementation and checks
-
-- Follow adjacent route/controller/service/model patterns. Preserve authorization, tenant/asset scoping, validation, API versions, notification behavior, and processor synchronization/compensation.
-- Do not assume a successful MongoDB write means processor synchronization succeeded. Trace both sides when changing equipment, endpoints or health flows.
-- Use `package.json` for current commands. `npm run typecheck` performs TypeScript validation; run focused adjacent tests or existing suites such as `npm run test:asset-train` / `npm run test:catalog` only when relevant.
-- Do not rebuild generated output, run the development server, contact production services, or change credentials as part of context maintenance.
-
-## Context maintenance
-
-- Follow `../.codex/CONTEXT_MAINTENANCE.md`. Run `node D:/presage/development/.codex/context-check.cjs status --project backend_express` at task start and completion. In a chat opened at the development root, follow the prompt hook's current session/turn selection command for backend_express and any other explicitly affected Presage project. Do not check unrelated repositories.
-- Review changed routes, models, services, permissions, configuration names and commands. Update affected backend context; update the shared integration map for request/response, identity, authentication or synchronization changes.
-- Acknowledge the reported review ID only after source review and any necessary context updates. Keep instructions stable; record no-context-impact outcomes for small internal changes.
+Historical Windows workspace instructions referring to `D:/presage/development`, `../cmmsF`, `../data_processors` and context-check hooks do not describe this checkout; use this repository's current paths and the parent workspace routing.

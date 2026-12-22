@@ -11,9 +11,6 @@ import { WorkRequestModel } from '../../models/workRequest.model';
 import { LocationModel } from '../../models/location.model';
 
 import { withTransaction } from "../../utils/transaction.helper";
-import { Cacheable } from '../../_cache/decorators/cacheable.decorator';
-import { CacheKeys, CacheTTL } from '../../_cache/cacheKeys';
-import { generateDeterministicObjectKey } from '../../utils/cacheHelper';
 import { subscriptionLimitService } from '../company/subscriptionLimit.service';
 import { createReviewedAssetTrain } from './asset-train-creation';
 import { UserModel } from '../../models/user.model';
@@ -128,14 +125,6 @@ class AssetService {
     });
   }
 
-  @Cacheable((args) => {
-    const match = args[0] || {};
-    if (!match.account_id) return null; // Uncachable without account isolation
-    
-    // Completely hash the exact match query to prevent [object Object] generic duplication
-    const queryHash = generateDeterministicObjectKey(match);
-    return CacheKeys.assetListQuery(String(match.account_id), queryHash);
-  }, CacheTTL.ASSET_LIST)
   async getAllAssets(match: any) {
     const assetsData = await AssetModel.find(match).lean().populate([
         { path: 'locationId', model: "Schema_Location", select: 'id location_name location_type top_level parent_id visible assigned_to', match: { visible: true } },
@@ -384,7 +373,7 @@ class AssetService {
         _id: validatedId,
         account_id,
         visible: true
-      }).session(session).lean();
+      }).session(session ?? null).lean();
       if (!existingAsset) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
@@ -400,7 +389,7 @@ class AssetService {
           _id: helperService.validateObjectId(String(parentId)),
           account_id,
           visible: true
-        }).session(session).lean();
+        }).session(session ?? null).lean();
         if (!parentAsset) {
           throw Object.assign(new Error("Parent asset not found"), { status: 404 });
         }

@@ -1,7 +1,11 @@
 import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { redisConfig } from '../configDB';
-import { isRedisReady } from '../_config/redis';
+import { getRedisClient, isRedisReady } from '../_config/redis';
+import { cacheMetrics } from '../_cache/cacheRevision';
+import { redisOperationMetrics } from '../utils/redis.service';
+import { userLogStreamMetrics } from '../_cache/streams/userLogMetrics';
+import { USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP } from '../_cache/streams/userLogProducer';
 import { notificationSocketMetrics } from '../_config/socket';
 
 const mongoState = () => {
@@ -52,7 +56,21 @@ healthRouter.get('/ready', (_req: Request, res: Response) => {
   });
 });
 
-metricsRouter.get('/', (_req: Request, res: Response) => {
+metricsRouter.get('/', async (_req: Request, res: Response) => {
+  let backlog = -1;
+  let pending = -1;
+  if (isRedisReady()) {
+    try {
+      const client = getRedisClient();
+      const results = await client?.pipeline().xlen(USER_LOGS_STREAM_KEY).xpending(USER_LOGS_STREAM_KEY, USER_LOGS_CONSUMER_GROUP).exec();
+      if (results?.[0] && !results[0][0]) backlog = Number(results[0][1]);
+      if (results?.[1] && !results[1][0] && Array.isArray(results[1][1])) pending = Number(results[1][1][0]);
+    } catch { /* A metrics scrape must not fail when optional Redis is down. */ }
+  }
+  const cacheCounters = Object.entries(cacheMetrics).map(([name, value]) =>
+    `cmms_cache_${name.replace(/[A-Z]/g, character => `_${character.toLowerCase()}`)}_total ${value}`);
+  const logMetrics = Object.entries(userLogStreamMetrics).map(([name, value]) =>
+    `cmms_user_logs_${name.replace(/[A-Z]/g, character => `_${character.toLowerCase()}`)} ${Number(value)}`);
   res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
   res.status(200).send([
     '# HELP cmms_process_uptime_seconds Process uptime in seconds.',
@@ -64,6 +82,11 @@ metricsRouter.get('/', (_req: Request, res: Response) => {
     '# HELP cmms_redis_ready Redis readiness, 1 when enabled and connected.',
     '# TYPE cmms_redis_ready gauge',
     `cmms_redis_ready ${redisConfig.enabled && isRedisReady() ? 1 : 0}`,
+    ...cacheCounters,
+    `cmms_redis_operation_errors_total ${redisOperationMetrics.errors}`,
+    ...logMetrics,
+    `cmms_user_logs_backlog ${backlog}`,
+    `cmms_user_logs_pending ${pending}`,
     '# HELP cmms_notification_socket_connections Active notification Socket.IO connections.',
     '# TYPE cmms_notification_socket_connections gauge',
     `cmms_notification_socket_connections ${notificationSocketMetrics.activeConnections}`,
