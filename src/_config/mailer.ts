@@ -14,21 +14,37 @@ interface MailPayload {
   to: string;
   subject: string;
   html: string;
+  text?: string;
   sensitive?: boolean;
+}
+
+export function createMailTransportOptions() {
+  return smtpOptions(true);
+}
+
+export function renderMailTemplate(template: string, data: Record<string, string>): string {
+  let html = template;
+  for (const key in data) {
+    html = html.replaceAll(`{{${key}}}`, escape(String(data[key] ?? '')));
+  }
+  return html;
 }
 
 export class MailerService {
   private transporter?: Transporter;
 
-  private async send({ to, subject, html, sensitive = false }: MailPayload): Promise<void> {
+  private async send({ to, subject, html, text, sensitive = false }: MailPayload): Promise<void> {
     const mailLog: IMailLog = new MailLogModel({ to, subject, html: sensitive ? '[Verification content redacted]' : html });
     try {
-      this.transporter ??= nodemailer.createTransport(smtpOptions());
+      this.transporter ??= nodemailer.createTransport(createMailTransportOptions());
       const info = await this.transporter.sendMail({
         from: mailSender(),
+        ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
         to,
         subject,
-        html
+        text: text || this.stripHtml(html),
+        html,
+        headers: { IsTransactional: 'True', 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
       });
       confirmSmtpAcceptance(to, info);
       console.log(info);
@@ -51,11 +67,7 @@ export class MailerService {
   }
 
   private replace(template: string, data: Record<string, string>): string {
-    let html = template;
-    for (const key in data) {
-      html = html.replaceAll(`{{${key}}}`, data[key]);
-    }
-    return html;
+    return renderMailTemplate(template, data);
   }
 
   private getFullName(user: any): string {

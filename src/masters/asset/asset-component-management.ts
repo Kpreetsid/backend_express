@@ -43,16 +43,3 @@ export function componentIdentityForUpdate(existing: any, body: any) {
     diagnostic_component_key: existing.diagnostic_component_key,
     diagnostic_component_type: definition.value, diagnostic_component_role: definition.role };
 }
-
-/** Only the explicitly confirmed leaf component is hidden after SQL deletion. */
-export async function deleteConfirmedChild(childId: string, deps: {
-  deleteEndpoints(): Promise<any>;
-  hideChild(): Promise<void>;
-}) {
-  const result = await deps.deleteEndpoints();
-  if (result?.status !== true || result?.data?.asset_id !== childId) {
-    throw Object.assign(new Error('Endpoint deletion was not confirmed. The component remains available; please retry.'), { status: 502 });
-  }
-  await deps.hideChild();
-  return result.data;
-}

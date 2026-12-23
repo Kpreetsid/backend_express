@@ -284,4 +284,4 @@ class RequestController {
   }
 }
 
-export const requestController = controllerCache.withCache(new RequestController(), { namespace: 'work-requests', ttlSeconds: 120, tags: ['work-requests', 'work-orders'] });
+export const requestController = controllerCache.withCache(new RequestController(), { namespace: 'work-requests', ttlSeconds: 120, tags: ['work-requests', 'work-orders'], mutationMethods: ['approve', 'reject'] });

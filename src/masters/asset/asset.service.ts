@@ -11,15 +11,12 @@ import { WorkRequestModel } from '../../models/workRequest.model';
 import { LocationModel } from '../../models/location.model';
 
 import { withTransaction } from "../../utils/transaction.helper";
-import { Cacheable } from '../../_cache/decorators/cacheable.decorator';
-import { CacheKeys, CacheTTL } from '../../_cache/cacheKeys';
-import { generateDeterministicObjectKey } from '../../utils/cacheHelper';
 import { subscriptionLimitService } from '../company/subscriptionLimit.service';
 import { createReviewedAssetTrain } from './asset-train-creation';
 import { UserModel } from '../../models/user.model';
 import { externalAPI } from '../../configDB';
 import { requireProcessorBaseUrl } from '../../utils/processor-url';
-import { buildChildComponent, componentIdentityForUpdate, deleteConfirmedChild } from './asset-component-management';
+import { buildChildComponent, componentIdentityForUpdate } from './asset-component-management';
 import { getComponentDefinition } from '../../catalog/asset-train-catalog';
 import { assetNotificationSettingsFromAlarmType } from '../../transaction/mapUserAsset/notifications';
 class AssetService {
@@ -73,20 +70,14 @@ class AssetService {
     }
   }
 
-  async removeChildComponent(rootId: string, childId: string, accountId: any, userId: any, token: string, confirmed: boolean, environment?: string) {
-    if (!confirmed) throw Object.assign(new Error('Confirm deletion of the component and all associated endpoints.'), { status: 400 });
+  async removeChildComponent(rootId: string, childId: string, accountId: any, userId: any) {
     const root = await AssetModel.findOne({ _id: rootId, account_id: accountId, visible: true, top_level: true }).lean();
     const child = await AssetModel.findOne({ _id: childId, parent_id: rootId, account_id: accountId, visible: true }).lean();
     if (!root || root.parent_id || !child || (!child.diagnostic_component_key && !getComponentDefinition(child.asset_type))) {
       throw Object.assign(new Error('A direct child component in this asset train is required.'), { status: 404 });
     }
-    if (await AssetModel.exists({ parent_id: childId, account_id: accountId, visible: true })) {
-      throw Object.assign(new Error('This component contains child assets. Remove those children before deleting the component.'), { status: 409 });
-    }
-    return deleteConfirmedChild(childId, {
-      deleteEndpoints: () => processorAPIService.deleteChildComponent(rootId, childId, token, userId, environment),
-      hideChild: async () => { await this.removeById({ _id: child._id, account_id: accountId }, userId, [childId]); }
-    });
+    await this.removeById(childId, accountId, userId);
+    return { asset_id: childId };
   }
 
   async createAssetTrain(body: any, accountId: any, userId: any, token: string) {
@@ -128,14 +119,6 @@ class AssetService {
     });
   }
 
-  @Cacheable((args) => {
-    const match = args[0] || {};
-    if (!match.account_id) return null; // Uncachable without account isolation
-    
-    // Completely hash the exact match query to prevent [object Object] generic duplication
-    const queryHash = generateDeterministicObjectKey(match);
-    return CacheKeys.assetListQuery(String(match.account_id), queryHash);
-  }, CacheTTL.ASSET_LIST)
   async getAllAssets(match: any) {
     const assetsData = await AssetModel.find(match).lean().populate([
         { path: 'locationId', model: "Schema_Location", select: 'id location_name location_type top_level parent_id visible assigned_to', match: { visible: true } },
@@ -284,25 +267,33 @@ class AssetService {
     );
   }
 
-  async removeById(match: any, userID: any, confirmedIds?: string[]) {
+  async removeById(id: string, accountId: unknown, userID: unknown) {
+    const account_id = helperService.validateObjectId(accountId);
+    const _id = helperService.validateObjectId(id);
+    // Traverse hidden intermediates too, so visible grandchildren aren't orphaned.
+    const [tree] = await AssetModel.aggregate<{ children: { _id: typeof _id; visible: boolean }[] }>([
+      { $match: { _id, account_id, visible: true } },
+      this.childLookup({ account_id }),
+      { $project: { 'children._id': 1, 'children.visible': 1 } }
+    ]);
+    if (!tree) throw Object.assign(new Error('Asset not found'), { status: 404 });
+    const objectIds = [_id, ...tree.children
+      .filter(child => child.visible)
+      .map(child => child._id)];
+
     return await withTransaction(async (session) => {
-      const parentId = String(match._id);
-      const account_id = match.account_id;
-      const childAssets = confirmedIds ? [] : await this.getAllChildAssetsRecursive(parentId, account_id);
-      const totalIds = confirmedIds || [parentId, ...childAssets.map(a => String(a._id))];
-      const objectIds = helperService.validateObjectIds(totalIds);
-      
+
       const updateQuery = { $set: { visible: false, updatedBy: userID } };
-      
-      await WorkOrderModel.updateMany({ wo_asset_id: { $in: objectIds } }, updateQuery, { session });
-      await ObservationModel.updateMany({ assetId: { $in: objectIds } }, updateQuery, { session });
-      await ReportAssetModel.updateMany({ assetId: { $in: objectIds } }, updateQuery, { session });
-      await InspectionModel.updateMany({ asset_id: { $in: objectIds } }, updateQuery, { session });
-      await WorkRequestModel.updateMany({ asset_id: { $in: objectIds } }, updateQuery, { session });
-      
+
+      await WorkOrderModel.updateMany({ account_id, wo_asset_id: { $in: objectIds } }, updateQuery, { session });
+      await ObservationModel.updateMany({ accountId: account_id, assetId: { $in: objectIds } }, updateQuery, { session });
+      await ReportAssetModel.updateMany({ accountId: account_id, assetId: { $in: objectIds } }, updateQuery, { session });
+      await InspectionModel.updateMany({ account_id, asset_id: { $in: objectIds } }, updateQuery, { session });
+      await WorkRequestModel.updateMany({ account_id, asset_id: { $in: objectIds } }, updateQuery, { session });
+
       await MapUserAssetLocationModel.deleteMany({ assetId: { $in: objectIds }, account_id }, { session });
       // Hide last so partial failures on standalone Mongo can be retried.
-      await AssetModel.updateMany({ _id: { $in: objectIds }, account_id }, updateQuery, { session });
+      await AssetModel.updateMany({ _id: { $in: objectIds }, account_id, visible: true }, updateQuery, { session });
       return true;
     });
   };
@@ -384,7 +375,7 @@ class AssetService {
         _id: validatedId,
         account_id,
         visible: true
-      }).session(session).lean();
+      }).session(session ?? null).lean();
       if (!existingAsset) {
         throw Object.assign(new Error("Asset not found"), { status: 404 });
       }
@@ -400,7 +391,7 @@ class AssetService {
           _id: helperService.validateObjectId(String(parentId)),
           account_id,
           visible: true
-        }).session(session).lean();
+        }).session(session ?? null).lean();
         if (!parentAsset) {
           throw Object.assign(new Error("Parent asset not found"), { status: 404 });
         }
@@ -468,22 +459,26 @@ class AssetService {
     await AssetModel.deleteMany({ _id: { $in: idsToDelete } });
   }
 
+  private childLookup(restrictSearchWithMatch: Record<string, unknown>) {
+    return {
+      $graphLookup: {
+        from: AssetModel.collection.name,
+        startWith: '$_id',
+        connectFromField: '_id',
+        connectToField: 'parent_id',
+        as: 'children',
+        restrictSearchWithMatch
+      }
+    };
+  }
+
   async getAllChildAssetsRecursive(parentId: string, account_id: any): Promise<any[]> {
     const match: any = { _id: helperService.validateObjectId(parentId), visible: true };
     if (account_id) match.account_id = account_id;
 
     const result = await AssetModel.aggregate([
       { $match: match },
-      {
-        $graphLookup: {
-          from: AssetModel.collection.name,
-          startWith: '$_id',
-          connectFromField: '_id',
-          connectToField: 'parent_id',
-          as: 'children',
-          restrictSearchWithMatch: { visible: true, ...(account_id ? { account_id } : {}) }
-        }
-      }
+      this.childLookup({ visible: true, ...(account_id ? { account_id } : {}) })
     ]);
 
     return result.length > 0 ? result[0].children : [];

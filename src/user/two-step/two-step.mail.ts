@@ -1,3 +1,4 @@
+import { mailCredential } from '../../configDB';
 import nodemailer from 'nodemailer';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +29,9 @@ export function createTwoStepMailer(createTransport: TransportFactory = nodemail
         const transporter = createTransport(smtpOptions(true));
         const info = await transporter.sendMail({
           from: mailSender(), to: email,
+          ...(mailCredential.replyTo ? { replyTo: mailCredential.replyTo } : {}),
           subject: 'Your Presage CMMS login verification code',
+          headers: { IsTransactional: 'True' },
           ...message,
           sensitive: true
         });

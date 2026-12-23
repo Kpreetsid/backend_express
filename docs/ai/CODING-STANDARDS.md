@@ -10,7 +10,7 @@ Inspect the nearest route/controller/service/model and tests before adding code.
 - Construct queries from allowlisted input and verified identity; apply account/visibility filters to nested reads, writes and joins. Related asset/location/user records must belong to the account.
 - Preserve collection names, indexes, enums, serializers, global id mapping, sync versions and history plugins. Review update operators/validation against the schema.
 - Preserve Idempotency-Key, If-Match and ETag behavior on participating routes. Check cache ownership, eviction, session/permission invalidation and socket consumers when state changes.
-- Account for withTransaction's sessionless fallback and possible callback re-execution. Database transactions do not make mail/file effects atomic.
+- withTransaction runs once without a session or automatic replay. Multi-document writes and mail/file effects are not atomic; preserve explicit compensation, validation and concurrency guards.
 - Keep logs/fixtures free of credentials, raw tokens, OTPs and customer data. Do not change origins, production configuration, dependencies or deployment as incidental cleanup.
 
 Verify relevant success/failure behavior and report actual commands/limitations. See DATA-MONGOOSE.md, AUTH-RBAC-SECURITY.md and TESTING.md for affected work.

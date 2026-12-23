@@ -46,7 +46,6 @@ const envNumber = (value: string | undefined, defaultValue: number): number => {
 };
 
 export const database = {
-  hosts: envString(process.env.DB_HOSTS, ''),
   host: envString(process.env.DB_HOST, 'localhost'),
   port: envNumber(process.env.DB_PORT, 27017),
   userName: process.env.DB_USERNAME,
@@ -106,31 +105,30 @@ export const payloadCrypto = {
 };
 
 export const redisConfig = {
-  enabled: envBoolean(process.env.REDIS_ENABLED, true),
+  enabled: envBoolean(process.env.REDIS_ENABLED, false),
   host: process.env.REDIS_HOST || '127.0.0.1',
   port: parseInt(process.env.REDIS_PORT || '6379', 10),
   password: process.env.REDIS_PASSWORD || undefined,
+  username: process.env.REDIS_USERNAME || undefined,
+  tls: envBoolean(process.env.REDIS_TLS, false),
+  commandTimeoutMs: Math.max(100, envNumber(process.env.REDIS_COMMAND_TIMEOUT_MS, 2000)),
   db: parseInt(process.env.REDIS_DB || '0', 10),
   keyPrefix: process.env.REDIS_KEY_PREFIX || 'cmms',
   defaultTtlSeconds: parseInt(process.env.REDIS_DEFAULT_TTL_SECONDS || '300', 10),
   statusTtlSeconds: parseInt(process.env.REDIS_STATUS_TTL_SECONDS || '30', 10),
   connectTimeoutMs: parseInt(process.env.REDIS_CONNECT_TIMEOUT_MS || '3000', 10),
-  sessionEnabled: envBoolean(process.env.REDIS_SESSION_ENABLED, true)
-};
-
-export const cacheConfig = {
-  changeStreamsEnabled: envBoolean(process.env.CACHE_CHANGE_STREAMS_ENABLED, false)
 };
 
 export const mailCredential = {
   backend: process.env.MAIL_BACKEND?.trim() || 'smtp',
   host: process.env.MAIL_HOST!,
-  port: Number(process.env.MAIL_PORT),
+  port: Number(process.env.MAIL_PORT ?? 2525),
   user: process.env.MAIL_USER!,
   pass: process.env.MAIL_PASS!,
   timeout: Number(process.env.MAIL_TIMEOUT || 15), // seconds
   useTLS: envBoolean(process.env.MAIL_USE_TLS, true),
   from: process.env.MAIL_FROM?.trim() || process.env.DEFAULT_FROM_EMAIL?.trim() || '',
+  replyTo: process.env.MAIL_REPLY_TO?.trim() || process.env.MAIL_FROM?.trim(),
   loginUrl: process.env.MAIL_LOGIN_URL!
 };
 

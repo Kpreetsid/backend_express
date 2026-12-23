@@ -15,6 +15,10 @@
 | `Internal_ExpressJS` `priority/bugs` | `npm test`, `npm run test:security` | Node built-in test runner; no TypeScript compiler |
 | `Internal_ExpressJS` `master` | `npm test` | Node built-in test runner |
 
+## Current local CMMS_API override (2026-12-11)
+
+Use [current testing](../ai/TESTING.md) for master. npm run typecheck and the isolated MongoDB connection/helper tests are the relevant static/mocked checks for standalone removal. The local package has no generic npm test, password-security or notification test script. Configured report/catalog/asset-train scripts reference absent files. The table above is historical remote-branch provenance and does not establish current local test availability.
+
 ## Mandatory matrix for a cross-repo feature
 
 1. Unit test both validation and success logic in owning backend.

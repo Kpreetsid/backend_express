@@ -101,4 +101,4 @@ export class NotificationController {
   }
 }
 
-export const notificationController = controllerCache.withCache(new NotificationController(), { namespace: 'notifications', ttlSeconds: 15, tags: ['notifications'] });
+export const notificationController = controllerCache.withCache(new NotificationController(), { namespace: 'notifications', ttlSeconds: 15, tags: ['notifications'], mutationMethods: ['markAsOpened', 'markAllAsOpened', 'testNotification'] });

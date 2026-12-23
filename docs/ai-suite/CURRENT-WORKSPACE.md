@@ -7,7 +7,7 @@ Read [repository instructions](../../AGENTS.md) and [existing project playbooks]
 | Pack / GitHub name | Local folder | Role | Branch at installation | HEAD |
 | --- | --- | --- | --- | --- |
 | cmmsF | CMMS_APP | Customer Angular UI | feature/two-step-auth | a82fb164ac19e04bfeee360b589e4baffe4c960f |
-| backend_express | CMMS_API | Customer Express/TypeScript API | feature/two-step-auth | 6299b6d4056056fbc15cce9bcc18aa1899cc6ade |
+| backend_express | CMMS_API | Customer Express/TypeScript API (refreshed 2026-12-11) | master | 488affec6bc4fcd1d32127c62d45eb78e9f420ff |
 | presageInternal | INTERNAL_APP | Internal Angular UI | master | 9a10e47693df360888da9507d2fe61a996262e9f |
 | Internal_ExpressJS | INTERNAL_API | Internal Express/JavaScript ESM API | master | 48a0afe1c193d6ab2f41ce8e2562190a91350b26 |
 
@@ -21,9 +21,9 @@ Scripts currently declared: `prestart`, `prebuild`, `ng`, `start`, `start:local`
 
 ### CMMS_API
 
-Express ^5.3.0, TypeScript ^6.0.3, Mongoose ^9.11.2. Use `src/masters`, `work`, `user`, `_config`, not the remote priority `modules/core/common` layout.
+CMMS_API refreshed 2026-12-11 on master at base HEAD 488affec6bc4fcd1d32127c62d45eb78e9f420ff. Express ^5.3.0, TypeScript ^6.0.3, Mongoose ^9.11.1. Use `src/masters`, `work`, `user`, `_config`, not the remote priority `modules/core/common` layout.
 
-Scripts currently declared: `dev`, `build`, `start`, `typecheck`, `test:user-notifications`, `test:cmms-report`, `test:password-security`, `catalog:generate`, `catalog:check`, `test:catalog`, `test:asset-train`. Read the actual command body and existing `docs/ai/TESTING.md` before running.
+Scripts currently declared: `dev`, `build`, `start`, `typecheck`, `test:cmms-report`, `catalog:generate`, `catalog:check`, `test:catalog`, `test:asset-train`. Configured catalog/asset-train/report tests reference absent test files. MongoDB uses a single DB_HOST/DB_PORT; change streams, DB_HOSTS, their enable switch and transaction attempts have been removed. The compatibility helper runs once without a session; see [standalone guidance](../ai/STANDALONE-MONGODB.md). Read the actual command body and existing `docs/ai/TESTING.md` before running.
 
 ### INTERNAL_APP
 

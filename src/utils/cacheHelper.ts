@@ -1,7 +1,5 @@
 import { Request } from 'express';
-import { getRequestAccountId } from '../settings/redisStatus.service';
-import { RedisUtils } from './redis.service';
-import { __controllerCacheTestUtils } from '../_cache/controllerCache.service';
+import { controllerCache } from '../_cache/controllerCache.service';
 
 import crypto from 'crypto';
 
@@ -34,7 +32,9 @@ export const generateDeterministicUrl = (originalUrl: string): string => {
   }
 
   try {
-    const [path, queryString] = originalUrl.split('?');
+    const separator = originalUrl.indexOf('?');
+    const path = originalUrl.slice(0, separator);
+    const queryString = originalUrl.slice(separator + 1);
     if (!queryString) {
       return path;
     }
@@ -62,17 +62,5 @@ export const generateDeterministicUrl = (originalUrl: string): string => {
  * @param family The cache family (e.g., 'users', 'assets') to invalidate
  */
 export const invalidateCacheFamily = async (req: Request, family: string): Promise<void> => {
-  const accountId = getRequestAccountId(req);
-  if (!accountId) {
-    return;
-  }
-  
-  // Use the exact tagging format built in controllerCache
-  const tagKey = __controllerCacheTestUtils.buildTagKey(accountId, family);
-  const keys = await RedisUtils.getSet<string>(tagKey);
-  
-  if (keys && keys.length > 0) {
-    await RedisUtils.deleteMany(keys);
-  }
-  await RedisUtils.delete(tagKey);
+  await controllerCache.invalidate(req, [family]);
 };

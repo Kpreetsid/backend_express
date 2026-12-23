@@ -1,52 +1,51 @@
 /**
  * TokenBlacklist — Redis-backed JWT revocation store.
  *
- * On logout, a JWT's unique identifier (jti or token string) is stored in Redis
- * with a TTL matching the token's remaining lifetime. Any middleware can then
- * check isBlacklisted() to reject invalidated tokens without a DB query.
+ * On logout, a complete token is hashed and stored in Redis with a TTL matching
+ * the token's remaining lifetime. Middleware checks that same token hash.
  *
- * Key pattern: cmms:blacklist:{jti}
+ * Key pattern: {configured-prefix}:{environment}:blacklist:{sha256-token}
  *
- * SECURITY: This is the source of truth for revoked tokens. Redis unavailability
- * will fail-open (tokens are NOT blocked if Redis is down) — acceptable trade-off
- * vs. blocking all authenticated requests during a Redis outage.
+ * This remains an optional cache: a miss or Redis error continues to MongoDB's
+ * authoritative token checks in authenticateTokenContext.
  */
 
 import { getRedisClient } from '../../_config/redis';
-import { CacheKeys } from '../cacheKeys';
+import crypto from 'crypto';
+import { redisKey } from '../redisKeys';
+
+const blacklistKey = (token: string): string => redisKey('blacklist', crypto.createHash('sha256').update(token).digest('hex'));
 
 export const TokenBlacklist = {
   /**
    * Blacklist a token for its remaining lifetime.
    *
-   * @param jti     - The token's unique identifier (or the raw token string)
+   * @param token   - The complete token
    * @param ttlSeconds - Time until the token naturally expires (seconds)
    */
-  async add(jti: string, ttlSeconds: number): Promise<void> {
+  async add(token: string, ttlSeconds: number): Promise<void> {
     if (ttlSeconds <= 0) return; // already expired — no need to store
     const client = getRedisClient();
-    if (!client) {
-      console.warn('[TokenBlacklist] Redis unavailable — token NOT blacklisted');
-      return;
+    if (!client) throw new Error('Redis unavailable; token could not be blacklisted');
+    const key = blacklistKey(token);
+    try {
+      await client.set(key, '1', 'EX', ttlSeconds);
+    } catch {
+      throw new Error('Redis blacklist update failed');
     }
-    const key = CacheKeys.jwtBlacklist(jti);
-    await client.set(key, '1', 'EX', ttlSeconds);
-    console.debug(`[TokenBlacklist] Blacklisted jti="${jti}" for ${ttlSeconds}s`);
   },
 
   /**
    * Check if a token has been revoked.
-   * Returns false (not blacklisted) on Redis errors — fail-open approach.
+   * Redis failures are treated as cache misses; MongoDB remains authoritative.
    *
-   * @param jti - The token's unique identifier
+   * @param token - The complete token
    */
-  async isBlacklisted(jti: string): Promise<boolean> {
+  async isBlacklisted(token: string): Promise<boolean> {
     const client = getRedisClient();
-    if (!client) return false; // fail-open: Redis down → allow token
+    if (!client) return false;
     try {
-      const key = CacheKeys.jwtBlacklist(jti);
-      const result = await client.exists(key);
-      return result === 1;
+      return (await client.exists(blacklistKey(token))) === 1;
     } catch {
       return false;
     }

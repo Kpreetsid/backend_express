@@ -61,13 +61,13 @@ class CommentController {
       const data = await withTransaction(async (session) => {
         const order = await WorkOrderModel.findOne({
           _id: body.order_id, account_id, visible: true
-        }).select('_id').session(session);
+        }).select('_id').session(session ?? null);
         if (!order) throw Object.assign(new Error('Work order not found'), { status: 404 });
 
         if (body.parentCommentId) {
           const parent = await CommentsModel.exists({
             _id: body.parentCommentId, order_id: order._id, account_id, visible: true
-          }).session(session);
+          }).session(session ?? null);
           if (!parent) throw Object.assign(new Error('Parent comment not found'), { status: 404 });
         }
 

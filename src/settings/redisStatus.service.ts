@@ -1,25 +1,12 @@
 import { Request } from 'express';
 import { redisConfig } from '../configDB';
-import { isRedisReady } from '../_config/redis';
+import { isRedisCacheReady } from '../_config/redis';
 
+/** Only use the account bound by authentication; never a caller-controlled header. */
 export const getRequestAccountId = (req: Request): string => {
-  const requestData = req as any;
-  return String(
-    requestData.companyID
-    || requestData.user?.account_id
-    || req.headers.accountid
-    || ''
-  );
+  const request = req as any;
+  return String(request.companyID || request.user?.account_id || '');
 };
 
-export const canUseRedisForRequest = async (req: Request): Promise<boolean> => {
-  if (!redisConfig.enabled) {
-    return false;
-  }
-
-  if (!isRedisReady()) {
-    return false;
-  }
-
-  return true;
-};
+export const canUseRedisForRequest = async (req: Request): Promise<boolean> =>
+  redisConfig.enabled && isRedisCacheReady() && !!getRequestAccountId(req);
